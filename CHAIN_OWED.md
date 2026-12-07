@@ -8,7 +8,7 @@ and verified locally (spot-check 26/26, calc tests 24/24, timer tests 19/19).
    (the fleet PAT cannot create repos), then push this repo (branch `main`).
 2. **Cloudflare Pages** project `cooking-times` (legacy import flow,
    production branch `main`, framework None, build command EMPTY, output `/`)
-   → confirms the live URL https://cooking-times.pages.dev. If the name is
+   → confirms the live URL https://cooking-times-alh.pages.dev. If the name is
    taken and a suffixed URL is issued instead, update `BASE` in build.py,
    rebuild, and re-push before continuing.
 3. **IndexNow** — ping all sitemap URLs once live (key

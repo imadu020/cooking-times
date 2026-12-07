@@ -54,7 +54,7 @@ recipe-blog SERP: the answer is the first, biggest thing on every page.
   Smartlink). Slots are empty placeholders until
   this site's own invoke keys are pasted into `assets/js/ads.js` during the
   launch chain. **No popunder, no social bar — ever.**
-- Assumed production URL: https://cooking-times.pages.dev (confirm at Pages
+- Assumed production URL: https://cooking-times-alh.pages.dev (confirm at Pages
   creation; if the project name differs, update `BASE` in build.py and rebuild).
 - IndexNow key: `ec0da486dc3f38c3bbbd5df29daf3170` (key file at repo root;
   submit with `tools/submit_indexnow.py` once live).

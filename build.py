@@ -10,7 +10,7 @@ always shown as a guide next to the thermometer rule."""
 import json, os, re
 from data_foods import ITEMS, BY_SLUG, BY_CAT, CATS
 
-BASE = "https://cooking-times.pages.dev"
+BASE = "https://cooking-times-alh.pages.dev"
 ROOT = os.path.dirname(os.path.abspath(__file__))
 CHECKED = "7 December 2026"
 INDEXNOW_KEY = "ec0da486dc3f38c3bbbd5df29daf3170"
@@ -127,7 +127,7 @@ def head(title, desc, path, ld_extra="", noindex=False):
 SISTERS = [
     ("Can Dogs Eat?", "D", "#00E676", "https://can-dogs-eat.pages.dev", "Which foods are safe for dogs — the same instant-verdict idea, for your dog"),
     ("CanIPackIt", "C", "#AD1457", "https://canipackit.pages.dev", "Can you pack this food? The traveller's checker for 16 destinations"),
-    ("Word Solver", "W", "#33691E", "https://word-solver.pages.dev", "Unscrambler, anagram solver & Wordle helper — instant answers, like here"),
+    ("Word Solver", "W", "#33691E", "https://word-solver-94j.pages.dev", "Unscrambler, anagram solver & Wordle helper — instant answers, like here"),
 ]
 
 
@@ -186,7 +186,7 @@ DIRECTORY = [('Study & Scholarships',
    ('Image Tools Hub', 'https://imagetoolshub-38j.pages.dev', 'Image tools in your browser'),
    ('Text Tools Hub', 'https://texttoolshub.pages.dev', 'Word counter & text tools'),
    ('DraftMint', 'https://draftmint.pages.dev', 'Writing tools & word finder'),
-   ('Word Solver', 'https://word-solver.pages.dev', 'Unscrambler, anagram solver & Wordle helper'),
+   ('Word Solver', 'https://word-solver-94j.pages.dev', 'Unscrambler, anagram solver & Wordle helper'),
    ('Datemint', 'https://datemint.pages.dev', 'Age & date calculators'),
    ('Qraftly', 'https://qraftly.pages.dev', 'QR code maker'),
    ('PehchanPhoto', 'https://pehchanphoto.pages.dev', 'ID photo maker')]),
@@ -196,7 +196,7 @@ DIRECTORY = [('Study & Scholarships',
    ('Dreamland Audio', 'https://dreamland-audio.pages.dev', 'Free audiobooks read aloud'),
    ('AniMint', 'https://animint.pages.dev', 'Anime charts, seasons & manga'),
    ('Anime Watch-Order Wire', 'https://anime-watch-order-wire.pages.dev', 'Anime watch orders & filler skips'),
-   ('Mehndi Studio', 'https://mehndi-studio.pages.dev', 'Mehndi designs for every occasion'),
+   ('Mehndi Studio', 'https://mehndi-studio-bh9.pages.dev', 'Mehndi designs for every occasion'),
    ('Can Dogs Eat?', 'https://can-dogs-eat.pages.dev', 'Which foods are safe for dogs — instant verdicts'),
    ('Whirlpop', 'https://whirlpop.pages.dev', 'Spin wheel & name picker'),
    ('PartyMint', 'https://partymint.pages.dev', 'Multiplayer party games on phones')]),
