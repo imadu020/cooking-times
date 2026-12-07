@@ -1,0 +1,815 @@
+#!/usr/bin/env python3
+"""CookTimes — cooking times & temperatures, answered instantly.
+Static build, fleet pattern. Colour #0277BD (hard flame blue) on pure white.
+Launched 7 December 2026.
+
+Every safe-minimum temperature in data_foods.py is the USDA /
+FoodSafety.gov published figure; the About page carries the sources.
+Times are the standard published chart ranges for each cut and method,
+always shown as a guide next to the thermometer rule."""
+import json, os
+from data_foods import ITEMS, BY_SLUG, BY_CAT, CATS
+
+BASE = "https://cooking-times.pages.dev"
+ROOT = os.path.dirname(os.path.abspath(__file__))
+CHECKED = "7 December 2026"
+INDEXNOW_KEY = "ec0da486dc3f38c3bbbd5df29daf3170"
+BRAND = "CookTimes"
+N_ITEMS = len(ITEMS)
+
+CAT_NAME = {k: n for k, n, _ in CATS}
+CAT_BLURB = {k: b for k, _, b in CATS}
+
+DISCLAIMER = ("CookTimes gives cooking times and temperatures from USDA, FoodSafety.gov and UK FSA "
+              "published guidance (sources on the About page). Times are guides for the stated size — "
+              "a food thermometer in the thickest part is always the final word.")
+
+
+def f2c(f):
+    return round((f - 32) * 5 / 9)
+
+
+def fmt_min(m):
+    m = int(round(m))
+    if m < 60:
+        return f"{m} min"
+    h, r = divmod(m, 60)
+    return f"{h} h {r:02d} min" if r else f"{h} h"
+
+
+def time_range(m, size=None):
+    """Mirror of the JS compute core — minutes (lo, hi) for a method at a size."""
+    k = m["kind"]
+    if k == "fixed" or k == "doneness":
+        return (m["lo"], m["hi"]) if "lo" in m else (None, None)
+    if k == "per_lb":
+        s = size if size is not None else m["default_lb"]
+        return (round(m["lo"] * s + m.get("base_lo", 0)), round(m["hi"] * s + m.get("base_hi", 0)))
+    if k == "per_inch":
+        s = size if size is not None else m["default_in"]
+        return (round(m["lo"] * s), round(m["hi"] * s))
+    if k == "bands":
+        s = size if size is not None else m["default_lb"]
+        for max_lb, lo, hi in m["bands"]:
+            if s <= max_lb:
+                return (lo, hi)
+        return (m["bands"][-1][1], m["bands"][-1][2])
+    return (None, None)
+
+
+def af_convert(m, lo, hi):
+    """Air-fryer rule of thumb: 20°C lower, 25% less time (stated as a rule of thumb on-page)."""
+    if m.get("tempC") is None:
+        return None
+    c = m["tempC"] - 20
+    f = round(c * 9 / 5 + 32)
+    return dict(tempF=f, tempC=c, lo=round(lo * 0.75), hi=round(hi * 0.75))
+
+
+def default_range(item):
+    m = item["methods"][0]
+    if m["kind"] == "doneness" and item.get("doneness"):
+        d = item["doneness"][1] if len(item["doneness"]) > 1 else item["doneness"][0]
+        return (d[3], d[4])
+    return time_range(m)
+
+
+NAV = [("Safe Temperatures", "/safe-temperatures/"), ("Air Fryer Times", "/air-fryer-times/"),
+       ("Air Fryer Converter", "/air-fryer-converter/"),
+       ("Poultry", "/poultry/"), ("Beef", "/beef/"), ("Seafood", "/seafood/")]
+
+
+def head(title, desc, path, ld_extra="", noindex=False):
+    url = BASE + path
+    ld = ('{"@context":"https://schema.org","@type":"WebSite","name":"CookTimes","url":"' + BASE + '/"}')
+    robots = '<meta name="robots" content="noindex, follow">' if noindex else ''
+    canon = '' if noindex else f'<link rel="canonical" href="{url}">'
+    # GA property is created in the launch chain; the gtag block is added then (fleet pattern).
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{title}</title>
+<meta name="description" content="{desc}">
+{robots}{canon}
+<meta name="google-site-verification" content="4cG-Xgdo_r61ClE7yeh8MrbAPYSqcxFUXi9z2Y-alfo">
+<meta name="msvalidate.01" content="1E87C6B7FD19545AFC1FB12AB9DDC39A">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="CookTimes">
+<meta property="og:title" content="{title}">
+<meta property="og:description" content="{desc}">
+<meta property="og:url" content="{url}">
+<meta property="og:image" content="{BASE}/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{title}">
+<meta name="twitter:description" content="{desc}">
+<link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="icon" href="/favicon-16.png" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<link rel="stylesheet" href="/assets/css/style.css">
+<script type="application/ld+json">{ld}</script>
+{ld_extra}
+</head>
+<body>
+<header class="site-head">
+  <div class="head-in">
+    <a class="brand" href="/"><span class="logo-mark">C</span>Cook<span>Times</span></a>
+    <nav>{''.join(f'<a href="{h}">{t}</a>' for t, h in NAV)}</nav>
+  </div>
+</header>
+<main>
+<div class="ad-slot leader-slot" data-slot="page-top"></div>
+"""
+
+
+SISTERS = [
+    ("Can Dogs Eat?", "D", "#00E676", "https://can-dogs-eat.pages.dev", "Which foods are safe for dogs — the same instant-verdict idea, for your dog"),
+    ("CanIPackIt", "C", "#AD1457", "https://canipackit.pages.dev", "Can you pack this food? The traveller's checker for 16 destinations"),
+    ("Word Solver", "W", "#33691E", "https://word-solver.pages.dev", "Unscrambler, anagram solver & Wordle helper — instant answers, like here"),
+]
+
+
+def sisters():
+    cards = "".join(
+        f'<a class="sister-card" style="--sc:{c}" href="{u}">'
+        f'<span class="sister-mark">{m}</span><span class="sister-body"><strong>{n}</strong>'
+        f'<span>{d}</span></span><span class="sister-go">Open →</span></a>'
+        for n, m, c, u, d in SISTERS)
+    return f"""<section class="sisters">
+  <h2>Related sites</h2>
+  <div class="sister-grid">{cards}</div>
+</section>
+"""
+
+
+DIRECTORY = [('Study & Scholarships',
+  [('ScholarPath', 'https://web.scholarpath.workers.dev', 'Scholarships for Pakistani students'),
+   ('Scholarship Deadline Wire', 'https://scholarship-deadline-wire.pages.dev', 'Verified scholarship deadlines, dated'),
+   ('Test Arena', 'https://test-arena.pages.dev', 'Every type of test, every level — timed mocks'),
+   ('Result Hub', 'https://result-hub.pages.dev', 'Board notifications, past papers & study PDFs'),
+   ('Meritwala', 'https://meritwala.pages.dev', 'MDCAT merit calculator'),
+   ('GradeHisab', 'https://gradehisab.pages.dev', 'GPA & CGPA calculator'),
+   ('Typing Test Hub', 'https://typingtesthub.pages.dev', 'Typing speed test & courses'),
+   ('FundsProof', 'https://fundsproof.pages.dev', 'Proof-of-funds calculator for visas')]),
+ ('Travel & Visas',
+  [('ETA Atlas', 'https://eta-atlas.pages.dev', 'ETA, ESTA & ETIAS checker'),
+   ('Arrival Atlas', 'https://arrival-atlas.pages.dev', 'Digital arrival forms guide'),
+   ('Travel Rules Wire', 'https://travel-rules-wire.pages.dev', 'Travel rules, dated changes'),
+   ('Descent Atlas', 'https://citizenship-atlas.pages.dev', 'Citizenship by descent checker'),
+   ('Work-Abroad Finder', 'https://work-abroad-finder.pages.dev', 'Work abroad by passport & age'),
+   ('UAE Fines Hub', 'https://uae-fines-hub.pages.dev', 'UAE fines & overstay costs'),
+   ('Gulf Settlement Wire', 'https://gulf-settlement-wire.pages.dev', 'Gulf gratuity & settlement rights'),
+   ('PaperChain', 'https://paperchain.pages.dev', 'Apostille & attestation chain builder'),
+   ('CanIPackIt', 'https://canipackit.pages.dev', 'Food & customs packing checker'),
+   ('Family Rights Atlas', 'https://family-rights-atlas.pages.dev', 'Spouse & dependant rights abroad')]),
+ ('Creator Tools',
+  [('CreatorFlow', 'https://creatorsflow-ai.pages.dev', 'Free tools for YouTubers'),
+   ('SubtitleFlow', 'https://subtitleflow-ai.pages.dev', 'Subtitle tools & converters'),
+   ('Creator Money Wire', 'https://creator-money-wire.pages.dev', 'YouTube pay & policy news'),
+   ('YT Earnings', 'https://yt-earnings.pages.dev', 'YouTube money calculator'),
+   ('PriceMyDeal', 'https://pricemydeal.pages.dev', 'Brand-deal price calculator'),
+   ('CutMint', 'https://cutmint.pages.dev', 'Auto video editor in your browser'),
+   ('SoundMint', 'https://soundmint-b7t.pages.dev', 'Beat maker & voice studio'),
+   ('ToonMint', 'https://toonmint.pages.dev', 'Cartoon & animation maker'),
+   ('PhotoMint', 'https://photomint.pages.dev', 'Photo editor & ID photos'),
+   ('GuestMint', 'https://guestmint.pages.dev', 'Record podcast guests remotely'),
+   ('ClipMint', 'https://clipmint-580.pages.dev', 'Shorts clipping & captions service')]),
+ ('Money & Pakistan Tools',
+  [('PakCalc', 'https://pakcalc.pages.dev', 'Pakistan income tax calculator'),
+   ('BijliHisab', 'https://bijlihisab.pages.dev', 'Electricity bill calculator'),
+   ('PhoneHisab', 'https://phonehisab.pages.dev', 'Mobile PTA tax calculator')]),
+ ('Everyday Tools',
+  [('Data File Workbench', 'https://datafileworkbench.pages.dev', 'Convert & clean data files'),
+   ('PDF Tools Hub', 'https://pdftoolshub.pages.dev', 'PDF tools in your browser'),
+   ('Image Tools Hub', 'https://imagetoolshub-38j.pages.dev', 'Image tools in your browser'),
+   ('Text Tools Hub', 'https://texttoolshub.pages.dev', 'Word counter & text tools'),
+   ('DraftMint', 'https://draftmint.pages.dev', 'Writing tools & word finder'),
+   ('Word Solver', 'https://word-solver.pages.dev', 'Unscrambler, anagram solver & Wordle helper'),
+   ('Datemint', 'https://datemint.pages.dev', 'Age & date calculators'),
+   ('Qraftly', 'https://qraftly.pages.dev', 'QR code maker'),
+   ('PehchanPhoto', 'https://pehchanphoto.pages.dev', 'ID photo maker')]),
+ ('Fun, Food & Entertainment',
+  [('Playpocket', 'https://playpocket.pages.dev', '200 free browser games'),
+   ('Dreamland', 'https://dreamlandhd.pages.dev', 'Free legal movies & anime'),
+   ('Dreamland Audio', 'https://dreamland-audio.pages.dev', 'Free audiobooks read aloud'),
+   ('AniMint', 'https://animint.pages.dev', 'Anime charts, seasons & manga'),
+   ('Anime Watch-Order Wire', 'https://anime-watch-order-wire.pages.dev', 'Anime watch orders & filler skips'),
+   ('Mehndi Studio', 'https://mehndi-studio.pages.dev', 'Mehndi designs for every occasion'),
+   ('Can Dogs Eat?', 'https://can-dogs-eat.pages.dev', 'Which foods are safe for dogs — instant verdicts'),
+   ('Whirlpop', 'https://whirlpop.pages.dev', 'Spin wheel & name picker'),
+   ('PartyMint', 'https://partymint.pages.dev', 'Multiplayer party games on phones')]),
+ ('Hub', [('WebMint', 'https://webmintpk.pages.dev', 'All our sites in one hub')])]
+
+
+def directory():
+    def esc(s):
+        return s.replace("&", "&amp;")
+    groups = ""
+    for gname, entries in DIRECTORY:
+        links = "".join(
+            f'<li><a href="{u}"><strong>{esc(n)}</strong> — {esc(l)}</a></li>'
+            for n, u, l in entries)
+        groups += f'<div class="fleet-group"><h3>{esc(gname)}</h3><ul>{links}</ul></div>'
+    return ('<section class="fleet-dir" id="all-our-websites">\n'
+            '  <h2>All our websites</h2>\n'
+            '  <p class="small">Every free tool and guide in the WebMint fleet — one family, no sign-ups.</p>\n'
+            f'  <div class="fleet-grid">{groups}</div>\n'
+            '</section>\n')
+
+
+def foot():
+    # Smartlink: when this site's Adsterra Smartlink key exists, add the labelled
+    # "Sponsored" footer link here (fleet pattern — see assets/js/ads.js config).
+    return f"""<div class="ad-slot" data-slot="page-bottom"></div>
+</main>
+{sisters()}
+<footer class="site-foot">
+  <div class="site-foot-in">
+  <p><strong>CookTimes</strong> — how long to cook it, what temperature, and a timer that starts preset. Temperatures checked against USDA / FoodSafety.gov guidance {CHECKED}.</p>
+  <p class="foot-note">{DISCLAIMER}</p>
+  <p class="small"><a href="/about/">About & sources</a> · <a href="/privacy/">Privacy</a> · <a href="/#all-our-websites">All our websites</a></p>
+  </div>
+</footer>
+<script src="/assets/js/ads.js" defer></script>
+<script src="/assets/js/app.js" defer></script>
+</body>
+</html>
+"""
+
+
+def breadcrumb_ld(title, path):
+    label = title.split(" — ")[0].split(" | ")[0]
+    data = {"@context": "https://schema.org", "@type": "BreadcrumbList",
+            "itemListElement": [
+                {"@type": "ListItem", "position": 1, "name": "CookTimes", "item": BASE + "/"},
+                {"@type": "ListItem", "position": 2, "name": label, "item": BASE + path}]}
+    return '<script type="application/ld+json">' + json.dumps(data) + '</script>'
+
+
+def page(title, desc, path, body, ld_extra=""):
+    if path != "/":
+        ld_extra = ld_extra + breadcrumb_ld(title, path)
+    return head(title, desc, path, ld_extra) + body + (directory() if path == "/" else "") + foot()
+
+
+def faq_ld(faqs):
+    data = {"@context": "https://schema.org", "@type": "FAQPage",
+            "mainEntity": [{"@type": "Question", "name": q,
+                            "acceptedAnswer": {"@type": "Answer", "text": a}} for q, a in faqs]}
+    return '<script type="application/ld+json">' + json.dumps(data) + '</script>'
+
+
+def faq_html(faqs):
+    return "".join(f"<h3>{q}</h3><p>{a}</p>" for q, a in faqs)
+
+
+def app_ld(name, path):
+    data = {"@context": "https://schema.org", "@type": "WebApplication",
+            "name": name, "url": BASE + path, "applicationCategory": "UtilitiesApplication",
+            "operatingSystem": "Any (browser)", "isAccessibleForFree": True,
+            "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}
+    return '<script type="application/ld+json">' + json.dumps(data) + '</script>'
+
+
+def esc(s):
+    return s.replace("&", "&amp;").replace("<", "&lt;")
+
+
+# ------------------------------------------------------------ item pages
+def item_json(item):
+    ms = []
+    for m in item["methods"]:
+        d = {k: m.get(k) for k in ("name", "tempF", "tempC", "kind", "lo", "hi",
+                                   "base_lo", "base_hi", "default_lb", "default_in", "basis")}
+        if "bands" in m:
+            d["bands"] = m["bands"]
+        ms.append(d)
+    return json.dumps({"methods": ms, "doneness": item.get("doneness"),
+                       "safe": item.get("safe")})
+
+
+def method_temp_label(m):
+    if m.get("tempF"):
+        return f'{m["tempF"]}°F ({m["tempC"]}°C)'
+    return "High heat" if "pan" in m["name"].lower() or "grill" in m["name"].lower() else "—"
+
+
+def item_page(item):
+    slug = item["slug"]
+    path = f"/{slug}/"
+    m0 = item["methods"][0]
+    lo, hi = default_range(item)
+    time_big = fmt_min(lo) if lo == hi else f"{fmt_min(lo)} – {fmt_min(hi)}"
+    # answer cells
+    cells = [("Time", time_big, m0["name"])]
+    shown_internal = False
+    if m0.get("tempF"):
+        cells.append(("Cook at", f'{m0["tempF"]}°F', f'{m0["tempC"]}°C — {m0["name"].split("—")[0].strip()}'))
+    if item.get("doneness") and m0["kind"] == "doneness":
+        d = item["doneness"][1] if len(item["doneness"]) > 1 else item["doneness"][0]
+        if d[1]:
+            cells.append(("Target", f"{d[1]}°F", f"{d[2]}°C — {esc(d[0])}"))
+            shown_internal = True
+    if item.get("safe") and not shown_internal:
+        cells.append(("Safe minimum (USDA)", f'{item["safe"][0]}°F', f'{item["safe"][1]}°C internal — thermometer in the thickest part'))
+    cells_html = "".join(
+        f'<div class="answer-cell"><span class="answer-label">{l}</span>'
+        f'<span class="answer-big">{v}</span><span class="answer-sub">{s}</span></div>'
+        for l, v, s in cells)
+
+    # method tabs (if more than one)
+    tabs = ""
+    if len(item["methods"]) > 1:
+        tabs = '<div class="method-tabs" role="tablist">' + "".join(
+            f'<button type="button" class="tab{" active" if i == 0 else ""}" data-method="{i}">{esc(m["name"])}</button>'
+            for i, m in enumerate(item["methods"])) + "</div>"
+
+    # calculator panel — controls depend on the first method's kind; JS re-renders per method
+    calc = f"""<section class="tool" id="calculator">
+  <h2>Time calculator &amp; timer</h2>
+  {tabs}
+  <p class="method-line" data-method-line></p>
+  <div data-calc-controls></div>
+  <p class="calc-out">Cooking time: <strong data-calc-out>{time_big}</strong>
+  <span class="small" data-calc-basis>{esc(m0.get("basis") or "")}</span></p>
+  <div class="timer" data-timer>
+    <div class="timer-display" data-timer-display>00:00</div>
+    <div class="timer-row">
+      <button type="button" class="btn" data-timer-toggle>Start timer</button>
+      <button type="button" class="btn ghost" data-timer-reset>Reset</button>
+      <label class="timer-custom">Custom minutes
+        <input type="number" data-timer-custom min="1" max="1440" step="1" placeholder="e.g. 25">
+      </label>
+      <button type="button" class="btn ghost" data-timer-set>Set</button>
+    </div>
+    <p class="small">The timer is preset to the middle of the calculated range — adjust it to your oven. It beeps and flashes when time is up; it keeps running if you scroll, but keep this tab open.</p>
+  </div>
+</section>"""
+
+    # air fryer strip
+    af_html = ""
+    af_kind = item.get("airfryer")
+    if af_kind == "auto" and m0.get("tempC"):
+        af = af_convert(m0, lo, hi)
+        af_html = f"""<section class="af-strip">
+  <h2>In an air fryer</h2>
+  <p><strong>{af["tempF"]}°F ({af["tempC"]}°C) for {fmt_min(af["lo"])} – {fmt_min(af["hi"])}</strong> —
+  converted from the oven method above by the standard rule of thumb (20°C lower, about 25% less time).
+  Air fryers vary more than ovens, so start checking a few minutes early. Full chart: <a href="/air-fryer-times/">air fryer times</a>.</p>
+</section>"""
+    elif af_kind == "native":
+        af_html = f"""<section class="af-strip">
+  <h2>In an air fryer</h2>
+  <p>This is one of the foods air fryers were made for — its air fryer time is one of the methods in the
+  calculator above. See the full <a href="/air-fryer-times/">air fryer times chart</a> for everything else.</p>
+</section>"""
+
+    # safe callout
+    safe_html = ""
+    if item.get("safe"):
+        safe_html = f"""<section class="safe-box">
+  <h2>The temperature that matters</h2>
+  <p class="safe-big">{item["safe"][0]}°F <span>({item["safe"][1]}°C)</span></p>
+  <p><strong>{esc(item["safe_label"])}.</strong> {esc(item["safe_note"])}</p>
+  <p class="small"><strong>Rest:</strong> {esc(item["rest"])}</p>
+</section>"""
+    else:
+        safe_html = f"""<section class="safe-box">
+  <h2>How to know it's done</h2>
+  <p>{esc(item["safe_note"])}</p>
+  <p class="small"><strong>Rest / finish:</strong> {esc(item["rest"])}</p>
+</section>"""
+
+    # doneness table
+    don_html = ""
+    if item.get("doneness"):
+        rows = ""
+        for label, F, C, dlo, dhi in item["doneness"]:
+            temp = f"{F}°F ({C}°C)" if F else "—"
+            t = ""
+            if dlo is not None:
+                t = fmt_min(dlo) if dlo == dhi else f"{fmt_min(dlo)} – {fmt_min(dhi)}"
+            rows += f"<tr><th>{esc(label)}</th><td>{temp}</td><td>{t}</td></tr>"
+        don_html = f"""<section>
+  <h2>Doneness temperatures</h2>
+  <table class="data"><thead><tr><th>Level</th><th>Centre temperature</th><th>Time (where it applies)</th></tr></thead>
+  <tbody>{rows}</tbody></table>
+</section>"""
+
+    # static method table (SEO / no-JS)
+    mrows = ""
+    for m in item["methods"]:
+        if m["kind"] == "doneness":
+            mrows += f'<tr><th>{esc(m["name"])}</th><td>—</td><td>See the doneness table</td><td>{esc(m.get("basis") or "")}</td></tr>'
+        else:
+            rlo, rhi = time_range(m)
+            t = fmt_min(rlo) if rlo == rhi else f"{fmt_min(rlo)} – {fmt_min(rhi)}"
+            mrows += (f'<tr><th>{esc(m["name"])}</th><td>{method_temp_label(m)}</td>'
+                      f'<td>{t}</td><td>{esc(m.get("basis") or "")}</td></tr>')
+    methods_table = f"""<section>
+  <h2>All methods at a glance</h2>
+  <table class="data"><thead><tr><th>Method</th><th>Temperature</th><th>Time</th><th>Basis</th></tr></thead>
+  <tbody>{mrows}</tbody></table>
+  <p class="small">Times are for the stated size and are a guide — the thermometer temperature is the rule. Sources: USDA / FoodSafety.gov (see <a href="/about/">About &amp; sources</a>).</p>
+</section>"""
+
+    tips_html = "".join(f'<div class="step">{esc(t)}</div>' for t in item["tips"])
+    sibs = [s for s in BY_CAT[item["cat"]] if s["slug"] != slug][:6]
+    rel = "".join(
+        f'<a class="card" href="/{s["slug"]}/"><span class="card-title">{esc(s["name"])}</span>'
+        f'<span class="card-ex">{esc(s["blurb"])}</span><span class="card-go">Time &amp; temperature →</span></a>'
+        for s in sibs)
+    title = f'How Long to Cook {item["name"]} — Time, Temperature & Timer | CookTimes'
+    safe_txt = f' USDA safe minimum {item["safe"][0]}°F ({item["safe"][1]}°C).' if item.get("safe") else ""
+    desc = (f'{item["name"]}: {time_big} — exact cooking times and temperatures for every method,'
+            f'{safe_txt} With a weight calculator and a preset kitchen timer.')
+    body = f"""
+<section class="hero">
+  <p class="kicker">{esc(CAT_NAME[item["cat"]])} · checked {CHECKED}</p>
+  <h1>How long to cook <span>{esc(item["name"].lower())}</span></h1>
+  <p class="lede">{esc(item["blurb"])}</p>
+  <div class="answer-grid">{cells_html}</div>
+  <p class="small">Times are a guide for the size stated — the thermometer is the rule. <a href="/safe-temperatures/">All USDA safe temperatures →</a></p>
+</section>
+{calc}
+{af_html}
+{safe_html}
+{don_html}
+{methods_table}
+<section>
+  <h2>Tips that actually matter</h2>
+  <div class="steps">{tips_html}</div>
+</section>
+<section>
+  <h2>Common questions</h2>
+  {faq_html(item["faqs"])}
+</section>
+<section>
+  <h2>Related cooking times</h2>
+  <div class="cards">{rel}</div>
+</section>
+<script type="application/json" id="item-data">{item_json(item)}</script>"""
+    return page(title, desc, path, body, faq_ld(item["faqs"]) + app_ld(f'{item["name"]} cooking timer & calculator', path))
+
+
+def item_card(it):
+    lo, hi = default_range(it)
+    t = fmt_min(lo) if lo == hi else f"{fmt_min(lo)} – {fmt_min(hi)}"
+    temp = ""
+    if it["methods"][0].get("tempF"):
+        temp = f' · {it["methods"][0]["tempF"]}°F'
+    elif it.get("safe"):
+        temp = f' · to {it["safe"][0]}°F'
+    return (f'<a class="card item-card" href="/{it["slug"]}/" data-search="{esc((it["name"] + " " + it["aka"] + " " + CAT_NAME[it["cat"]]).lower())}">'
+            f'<span class="card-title">{esc(it["name"])}</span>'
+            f'<span class="card-time">{t}{temp}</span>'
+            f'<span class="card-ex">{esc(it["blurb"])}</span>'
+            f'<span class="card-go">Time, temperature &amp; timer →</span></a>')
+
+
+# ------------------------------------------------------------ category hubs
+def category_page(cat_key):
+    name, blurb = CAT_NAME[cat_key], CAT_BLURB[cat_key]
+    items = BY_CAT[cat_key]
+    cards = "".join(item_card(it) for it in items)
+    safe_rows = "".join(
+        f'<tr><th>{esc(it["name"])}</th><td>{it["safe"][0]}°F ({it["safe"][1]}°C)</td><td>{esc(it["safe_label"])}</td></tr>'
+        for it in items if it.get("safe"))
+    safe_tbl = ""
+    if safe_rows:
+        safe_tbl = f"""<section>
+  <h2>Safe minimum temperatures — {esc(name)}</h2>
+  <table class="data"><thead><tr><th>Food</th><th>USDA safe minimum</th><th>Applies to</th></tr></thead><tbody>{safe_rows}</tbody></table>
+  <p class="small">Full chart: <a href="/safe-temperatures/">every USDA safe temperature</a>.</p>
+</section>"""
+    body = f"""
+<section class="hero">
+  <p class="kicker">Category</p>
+  <h1>{esc(name)} <span>cooking times</span></h1>
+  <p class="lede">{esc(blurb)} Every page gives the time, the temperature and a preset timer — no 1,500-word life story first.</p>
+</section>
+<section><div class="cards">{cards}</div></section>
+{safe_tbl}"""
+    return page(f"{name} Cooking Times & Temperatures | CookTimes",
+                f"How long to cook every {name.lower()} staple: exact times, oven temperatures and USDA safe minimums, each with a calculator and a preset timer.",
+                f"/{cat_key}/", body)
+
+
+# ------------------------------------------------------------ safe temperatures
+USDA_CHART = [
+    ("Poultry — whole, pieces & ground", "165°F", "74°C", "No rest required"),
+    ("Ground beef, veal & lamb", "160°F", "71°C", "No rest required"),
+    ("Beef, veal & lamb — steaks, roasts & chops", "145°F", "63°C", "Rest 3 minutes"),
+    ("Pork — chops, roasts, tenderloin & fresh ham", "145°F", "63°C", "Rest 3 minutes"),
+    ("Ground pork & fresh sausages", "160°F", "71°C", "No rest required"),
+    ("Ham, precooked — reheating (USDA-inspected packaged)", "140°F", "60°C", "Other sources: reheat to 165°F"),
+    ("Eggs", "Until yolk & white are firm", "—", "Egg dishes: 160°F (71°C)"),
+    ("Fish & shellfish", "145°F", "63°C", "Or flesh opaque & flakes easily; shrimp until pearly & opaque"),
+    ("Leftovers & casseroles", "165°F", "74°C", "Reheat once, until steaming"),
+]
+
+SAFE_FAQS = [
+    ("What is the safe temperature for chicken?",
+     "165°F (74°C) for all poultry — whole birds, pieces and ground — measured in the thickest part (the innermost thigh on a whole bird). USDA / FoodSafety.gov."),
+    ("What temperature should ground beef be cooked to?",
+     "160°F (71°C), with no exceptions and no rest needed. Ground beef is never safe at medium-rare temperatures — the surface bacteria have been mixed through the meat."),
+    ("Is pork safe at 145°F?",
+     "Yes. Since 2011 the USDA safe minimum for pork chops, roasts and tenderloin is 145°F (63°C) with a 3-minute rest. A blush of pink at that temperature is expected. Ground pork and fresh sausages are different: 160°F (71°C)."),
+    ("What does the UK Food Standards Agency say?",
+     "The FSA standard is to cook food until it reaches 75°C at the core (or 70°C held for 2 minutes). Where the USDA and FSA figures differ slightly — 74°C vs 75°C for poultry — cooking to the higher figure satisfies both."),
+    ("Where do I put the thermometer?",
+     "In the thickest part of the food, away from bone, fat and gristle — bone conducts heat and reads high. For a whole bird, that's the innermost part of the thigh; for a roast, the centre of the thickest muscle."),
+]
+
+
+def safe_temps_page():
+    rows = "".join(f"<tr><th>{a}</th><td><strong>{b}</strong></td><td>{c}</td><td>{d}</td></tr>"
+                   for a, b, c, d in USDA_CHART)
+    body = f"""
+<section class="hero">
+  <p class="kicker">The one page to bookmark</p>
+  <h1>Safe cooking <span>temperatures</span></h1>
+  <p class="lede">Every USDA safe minimum internal temperature, on one page — the chart behind every
+  number on this site. Print it, stick it on the fridge, and let the thermometer settle every argument.</p>
+</section>
+<section>
+  <table class="data temp-chart"><thead><tr><th>Food</th><th>USDA safe minimum (°F)</th><th>(°C)</th><th>Rest / notes</th></tr></thead>
+  <tbody>{rows}</tbody></table>
+  <p class="small">Source: FoodSafety.gov "Safe Minimum Internal Temperature Chart" (USDA / FSIS), checked {CHECKED}. Full sources on the <a href="/about/">About page</a>.</p>
+</section>
+<section class="safe-box">
+  <h2>UK readers — the FSA standard</h2>
+  <p class="safe-big">75°C <span>core temperature</span></p>
+  <p>The UK Food Standards Agency standard is to cook food until it reaches <strong>75°C</strong> at the
+  core (or 70°C held for 2 minutes). Where USDA and FSA figures differ by a degree — poultry is 165°F = 74°C
+  in the US chart — cooking to the higher figure satisfies both systems.</p>
+</section>
+<section>
+  <h2>How to take a temperature properly</h2>
+  <div class="steps">
+    <div class="step"><strong>Thickest part</strong>Push the probe into the centre of the thickest muscle — not near the surface, not in a pocket of fat.</div>
+    <div class="step"><strong>Mind the bone</strong>Bone conducts heat and reads several degrees high. If you touch bone, pull back a few millimetres.</div>
+    <div class="step"><strong>Check more than one spot</strong>On a whole bird: innermost thigh, thickest breast, and the centre of any stuffing. All three must pass.</div>
+    <div class="step"><strong>Wait for the rest</strong>Temperatures are read off the heat after the stated rest — carryover cooking adds 5–10°F to large roasts while they sit.</div>
+  </div>
+</section>
+<section>
+  <h2>Common questions</h2>
+  {faq_html(SAFE_FAQS)}
+</section>"""
+    return page("Safe Cooking Temperatures Chart — USDA Minimums for Every Food | CookTimes",
+                "The complete USDA safe minimum internal temperature chart: chicken 165°F, ground beef 160°F, pork 145°F, fish 145°F — plus the UK FSA 75°C standard.",
+                "/safe-temperatures/", body, faq_ld(SAFE_FAQS))
+
+
+# ------------------------------------------------------------ air fryer pages
+def af_rows():
+    out = []
+    for it in ITEMS:
+        kind = it.get("airfryer")
+        m0 = it["methods"][0]
+        if kind == "native":
+            for m in it["methods"]:
+                if "air fryer" in m["name"].lower():
+                    lo, hi = time_range(m)
+                    out.append((it, m["tempF"], m["tempC"], lo, hi, m.get("basis") or "", "Tested method"))
+        elif kind == "auto" and m0.get("tempC"):
+            lo, hi = time_range(m0)
+            af = af_convert(m0, lo, hi)
+            out.append((it, af["tempF"], af["tempC"], af["lo"], af["hi"], m0.get("basis") or "", "Rule-of-thumb conversion"))
+    return out
+
+
+def af_times_page():
+    rows = "".join(
+        f'<tr><th><a href="/{it["slug"]}/">{esc(it["name"])}</a></th><td>{tf}°F ({tc}°C)</td>'
+        f'<td>{fmt_min(lo) if lo == hi else fmt_min(lo) + " – " + fmt_min(hi)}</td><td>{esc(basis)}</td><td>{how}</td></tr>'
+        for it, tf, tc, lo, hi, basis, how in af_rows())
+    body = f"""
+<section class="hero">
+  <p class="kicker">Air Fryer</p>
+  <h1>Air fryer <span>times &amp; temperatures</span></h1>
+  <p class="lede">Every food on this site that air-fries well, with its temperature and time. Conversions use the
+  standard rule of thumb — <strong>20°C lower and about 25% less time than the oven</strong> — and are labelled as
+  conversions; foods with a tested air fryer method say so. When in doubt, the internal temperature rules still apply.</p>
+</section>
+<section>
+  <table class="data"><thead><tr><th>Food</th><th>Air fryer temp</th><th>Time</th><th>Basis</th><th>Source</th></tr></thead>
+  <tbody>{rows}</tbody></table>
+  <p class="small">Need a food that isn't listed? Convert any oven recipe with the <a href="/air-fryer-converter/">air fryer converter</a>.</p>
+</section>"""
+    return page("Air Fryer Times & Temperatures Chart | CookTimes",
+                "Air fryer cooking times and temperatures for chicken, salmon, vegetables and more — tested methods plus rule-of-thumb conversions (20°C lower, 25% less time).",
+                "/air-fryer-times/", body)
+
+
+def af_converter_page():
+    std = [250, 300, 325, 350, 375, 400, 425, 450]
+    rows = ""
+    for f in std:
+        c = f2c(f)
+        afc = c - 20
+        aff = round(afc * 9 / 5 + 32)
+        rows += f"<tr><th>{f}°F ({c}°C)</th><td><strong>{aff}°F ({afc}°C)</strong></td><td>30 min → {fmt_min(30 * 0.75)}</td><td>60 min → {fmt_min(60 * 0.75)}</td></tr>"
+    body = f"""
+<section class="hero">
+  <p class="kicker">Air Fryer Converter</p>
+  <h1>Oven → air fryer <span>converter</span></h1>
+  <p class="lede">Type any oven temperature and time; get the air fryer setting. The rule of thumb used across
+  the industry: <strong>lower the temperature by 20°C (36°F) and cut the time by about 25%</strong> — then check a
+  few minutes early, because air fryers vary.</p>
+</section>
+<section class="tool" id="converter">
+  <div class="filters">
+    <label class="fld">Oven temperature <input type="number" data-af-temp value="400" min="150" max="550"></label>
+    <label class="fld">Unit <select data-af-unit><option value="F" selected>°F</option><option value="C">°C</option></select></label>
+    <label class="fld">Oven time (minutes) <input type="number" data-af-time value="30" min="1" max="600"></label>
+  </div>
+  <p class="calc-out">Air fryer: <strong data-af-out>—</strong></p>
+  <p class="small">Rule of thumb, not a guarantee: air fryer models differ, and dense foods (thick roasts, whole birds) belong in the oven. The food's safe internal temperature never changes — see the <a href="/safe-temperatures/">chart</a>.</p>
+</section>
+<section>
+  <h2>Standard conversions</h2>
+  <table class="data"><thead><tr><th>Oven</th><th>Air fryer</th><th>Time example</th><th>Time example</th></tr></thead>
+  <tbody>{rows}</tbody></table>
+</section>"""
+    return page("Air Fryer Converter — Oven Temperature & Time to Air Fryer | CookTimes",
+                "Convert any oven recipe to air fryer settings: 20°C lower, about 25% less time. Free instant converter plus the standard conversion chart.",
+                "/air-fryer-converter/", body, app_ld("Air Fryer Converter", "/air-fryer-converter/"))
+
+
+# ------------------------------------------------------------ home / about / privacy / 404
+HOME_FAQS = [
+    ("Why does every site bury the cooking time under a life story?",
+     "Because recipe blogs are paid by the pageview and the scroll. CookTimes is built the other way: the time and temperature are the first thing on the page, in the biggest type — the story, if you want it, is underneath."),
+    ("Are these temperatures official?",
+     "Yes. Every safe minimum on this site is the USDA / FoodSafety.gov published figure, and the About page links the sources. Where chefs commonly serve food below the official minimum (a medium-rare steak), both numbers are shown and only the official one is labelled 'safe'."),
+    ("Do I really need a thermometer?",
+     "For meat, yes — it is the only way to know. Colour, clear juices and 'it feels firm' all fail regularly. A basic digital probe costs less than one ruined roast."),
+    ("Does the timer work if I leave the page open in a tab?",
+     "Yes — it runs in this tab and beeps when it finishes. Keep the tab open; if your phone sleeps the tab for a long time, any browser timer can drift, so for a 4-hour brisket use the oven's own timer as a backup."),
+]
+
+POPULAR = ["boiled-eggs", "chicken-breast", "turkey", "whole-chicken", "steak", "salmon", "baked-potato", "pork-chops"]
+
+
+def home_page():
+    pop = "".join(item_card(BY_SLUG[s]) for s in POPULAR)
+    all_cards = "".join(item_card(it) for it in ITEMS)
+    cat_cards = "".join(
+        f'<a class="card" href="/{k}/"><span class="card-title">{esc(n)}</span>'
+        f'<span class="card-ex">{esc(b)}</span><span class="card-go">{len(BY_CAT[k])} foods →</span></a>'
+        for k, n, b in CATS)
+    chart_rows = "".join(f"<tr><th>{a}</th><td><strong>{b}</strong></td><td>{c}</td></tr>" for a, b, c, _ in USDA_CHART[:6])
+    body = f"""
+<section class="hero">
+  <p class="kicker">Free · No sign-up · The answer first</p>
+  <h1>How long do I cook it? <span>Answered in seconds.</span></h1>
+  <p class="lede">Pick a food and get the time, the temperature and a timer that starts preset —
+  for {N_ITEMS} everyday foods, with every safe temperature taken straight from USDA guidance.
+  No 1,500-word life story before the answer. The answer <em>is</em> the page.</p>
+  <label class="fld fld-big finder">What are you cooking?
+    <input type="text" data-finder placeholder="e.g. chicken breast, turkey, boiled eggs…" autocomplete="off">
+  </label>
+  <p class="dict-status" data-finder-status role="status"></p>
+</section>
+<section>
+  <h2>Most searched</h2>
+  <div class="cards">{pop}</div>
+</section>
+<section>
+  <h2>Browse by category</h2>
+  <div class="cards">{cat_cards}</div>
+</section>
+<section>
+  <h2>The safe temperatures (USDA)</h2>
+  <table class="data temp-chart"><thead><tr><th>Food</th><th>Safe minimum (°F)</th><th>(°C)</th></tr></thead>
+  <tbody>{chart_rows}</tbody></table>
+  <p><a href="/safe-temperatures/">The full chart, including the UK FSA 75°C standard →</a></p>
+</section>
+<section>
+  <h2>Every food, A–Z</h2>
+  <div class="cards" data-finder-grid>{all_cards}</div>
+</section>
+<section>
+  <h2>Questions, answered honestly</h2>
+  {faq_html(HOME_FAQS)}
+</section>"""
+    return page("CookTimes — Cooking Times & Temperatures, Answered Instantly",
+                f"How long to cook it and at what temperature: {N_ITEMS} foods with exact times, USDA safe temperatures, a weight calculator and a preset timer on every page. No life story first.",
+                "/", body, faq_ld(HOME_FAQS) + app_ld("CookTimes", "/"))
+
+
+def about_page():
+    body = f"""
+<section class="hero"><h1>About <span>CookTimes</span></h1></section>
+<section>
+<p>CookTimes exists because "how long to boil eggs" — one of the most-asked questions on Google — is
+answered by the internet with 1,500-word essays about grandma's kitchen. The answer is 6 to 12 minutes
+depending on the yolk you want. This site puts that answer first, in the biggest type on the page, and
+keeps the detail underneath for anyone who wants it.</p>
+<h2>Where the numbers come from</h2>
+<ul class="notes">
+<li><strong>Safe minimum internal temperatures</strong> — the FoodSafety.gov "Safe Minimum Internal Temperature Chart" (USDA / Food Safety and Inspection Service): poultry 165°F, ground meats 160°F, whole-muscle beef, pork and lamb 145°F with a 3-minute rest, fish 145°F, egg dishes 160°F, reheated precooked ham 140°F. Checked {CHECKED}.</li>
+<li><strong>Roasting times</strong> — USDA/FSIS published roasting charts (including the whole-turkey table used on the turkey page) and the long-standard published per-pound and per-inch rules for each cut.</li>
+<li><strong>UK guidance</strong> — the Food Standards Agency's core-temperature standard (75°C, or 70°C held for 2 minutes), shown alongside the USDA figures wherever they differ.</li>
+<li><strong>Air fryer conversions</strong> — the widely used rule of thumb (20°C lower, about 25% less time than the oven method), always labelled as a rule of thumb, never as tested data.</li>
+</ul>
+<h2>How we handle chef temperatures</h2>
+<p>Restaurants serve steak at 130°F and salmon at 125°F, and cooks search for those numbers. We show
+them — clearly labelled "chef preference" — next to the official USDA minimum, and only the official
+figure is ever called "safe". You get the whole truth and can choose like an adult.</p>
+<h2>What this site does not do</h2>
+<p>CookTimes is a cooking-times and food-safety reference. It covers foods and plain cooking methods —
+times, temperatures, doneness. It does not publish alcohol-based recipes, wine pairings or cocktail
+content. Pork appears only where its safety data belongs in a general cooking reference (times and
+temperatures), because a cook who is cooking it deserves the correct safe numbers.</p>
+<h2>The rule of the site</h2>
+<p>Times are guides for the size stated on each page. Ovens lie; thermometers don't. When the clock
+and the thermometer disagree, believe the thermometer.</p>
+<p class="small">Facts checked {CHECKED}.</p>
+</section>"""
+    return page("About CookTimes — Sources: USDA, FoodSafety.gov & FSA",
+                "CookTimes' sources: USDA / FoodSafety.gov safe minimum temperatures, USDA roasting charts, and the UK FSA 75°C standard — and how chef temperatures are labelled.",
+                "/about/", body)
+
+
+def privacy_page():
+    body = """
+<section class="hero"><h1>Privacy</h1></section>
+<section>
+<p>Every tool on CookTimes — the calculators, the converters and the timers — runs entirely in your
+browser. Nothing you type (a weight, a temperature, a time) is sent to a server, logged, or shared.
+There is no account and we ask for no personal details. This site shows ads served by Adsterra; ad
+partners may use cookies to show and measure ads.</p>
+</section>"""
+    return page("Privacy — CookTimes",
+                "CookTimes' calculators and timers run in your browser. Nothing you type is sent anywhere, and there is no account.",
+                "/privacy/", body)
+
+
+def not_found():
+    return head("Page not found — CookTimes", "That page is not here.", "/404.html", noindex=True) + """
+<section class="hero"><h1>404 — <span>that one's not on the menu</span></h1>
+<p class="lede">The page does not exist, but the answer to your cooking question probably does:</p>
+<p><a class="btn" href="/">Find a cooking time</a></p></section>""" + foot()
+
+
+PAGES = {}
+PAGES["index.html"] = home_page()
+for _it in ITEMS:
+    PAGES[f'{_it["slug"]}/index.html'] = item_page(_it)
+for _k, _n, _b in CATS:
+    PAGES[f"{_k}/index.html"] = category_page(_k)
+PAGES["safe-temperatures/index.html"] = safe_temps_page()
+PAGES["air-fryer-times/index.html"] = af_times_page()
+PAGES["air-fryer-converter/index.html"] = af_converter_page()
+PAGES["about/index.html"] = about_page()
+PAGES["privacy/index.html"] = privacy_page()
+PAGES["404.html"] = not_found()
+
+
+def build():
+    import re
+    _titles = {}
+    for _rel, _h in PAGES.items():
+        _m = re.search(r"<title>(.*?)</title>", _h)
+        _titles[_rel] = _m.group(1) if _m else _rel
+    _order = [_r for _r in PAGES if _r not in ("index.html", "404.html")]
+    for rel, html in PAGES.items():
+        if rel not in ("index.html", "404.html") and "Related pages" not in html and "Related cooking times" not in html:
+            _idx = _order.index(rel)
+            _picks = [_order[(_idx + _k) % len(_order)] for _k in range(1, len(_order))][:5]
+            _links = "".join(
+                f'<li><a href="/{_pp.replace("index.html", "")}">{_titles[_pp].split(" — ")[0].split(" | ")[0]}</a></li>'
+                for _pp in _picks)
+            _block = f'<section><h2>Related pages</h2><ul class="notes">{_links}</ul></section>\n'
+            html = html.replace('<div class="ad-slot" data-slot="page-bottom"></div>',
+                                _block + '<div class="ad-slot" data-slot="page-bottom"></div>', 1)
+        path = os.path.join(ROOT, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(html)
+    urls = [BASE + ("/" if rel == "index.html" else "/" + rel.replace("index.html", "")) for rel in PAGES if rel != "404.html"]
+    sm = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
+    sm += [f"<url><loc>{u}</loc></url>" for u in sorted(urls)]
+    sm.append("</urlset>")
+    with open(os.path.join(ROOT, "sitemap.xml"), "w", encoding="utf-8") as f:
+        f.write("\n".join(sm) + "\n")
+    with open(os.path.join(ROOT, "robots.txt"), "w", encoding="utf-8") as f:
+        f.write(f"User-agent: *\nAllow: /\nSitemap: {BASE}/sitemap.xml\n")
+    with open(os.path.join(ROOT, INDEXNOW_KEY + ".txt"), "w", encoding="utf-8") as f:
+        f.write(INDEXNOW_KEY + "\n")
+    manifest = {"name": "CookTimes", "short_name": "CookTimes", "start_url": "/",
+                "display": "standalone", "background_color": "#ffffff", "theme_color": "#0277BD",
+                "icons": [{"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"},
+                          {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png"}]}
+    with open(os.path.join(ROOT, "site.webmanifest"), "w", encoding="utf-8") as f:
+        json.dump(manifest, f, indent=1)
+    print(f"CookTimes built: {len(PAGES)} pages (incl. 404), {N_ITEMS} foods, {len(CATS)} categories")
+
+
+if __name__ == "__main__":
+    build()
