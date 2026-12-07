@@ -107,6 +107,7 @@ input[type=range]{width:100%;accent-color:var(--accent)}
 .tl-display{font-weight:800;font-variant-numeric:tabular-nums;color:var(--accent-dark)}
 .tl-display.done{color:var(--bad);animation:blink 1s steps(2) infinite}
 .conflict-box{border:2px solid var(--warn);background:#fdf3e0;border-radius:12px;padding:14px 18px;margin:14px 0}
+.combine-box{border:2px solid var(--accent);background:var(--soft);border-radius:12px;padding:14px 18px;margin:14px 0}
 .saved-plan{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;border:1px solid var(--line);border-radius:10px;padding:9px 14px;margin:8px 0}
 
 /* ---- callouts ---- */

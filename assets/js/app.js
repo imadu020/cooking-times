@@ -154,10 +154,122 @@ function planSchedule(dishes, serveMin) {
   return { serveMin: serveMin, entries: entries, events: events, conflicts: detectConflicts(entries) };
 }
 
+/* ---------------- oven-sharing optimiser ----------------
+   Wave 1 flagged oven dishes whose COOKING windows overlap at different
+   temperatures. This optimiser handles the opposite case: oven dishes at a
+   COMPATIBLE temperature — the exact same tempF. (No tolerance is invented:
+   the planner data carries one published temperature per method, no ranges,
+   so exact matches are the only compatibility the data supports.)
+   A group can share one oven load when, started together at the moment the
+   longest-cooking dish would have started, EVERY dish still finishes its
+   cook + its full published rest by the serving time. Dishes are never
+   cooked for less than their published time (the top of the range, as the
+   planner always uses); a shorter dish simply comes out earlier and rests
+   longer — its rest shifts after removal, it is never shortened.
+   If any dish would be ready after serving time, the group is refused:
+   no offer is made and the normal timeline (and any conflict warnings)
+   stand. Oven time is cooking time only — rest never counts as oven time. */
+function optimiseOvenSharing(plan) {
+  var byTemp = {};
+  plan.entries.forEach(function (e) {
+    if (!e.isOven || e.tempF == null) return;
+    (byTemp[e.tempF] = byTemp[e.tempF] || []).push(e);
+  });
+  var groups = [];
+  Object.keys(byTemp).forEach(function (tempKey) {
+    var members = byTemp[tempKey];
+    if (members.length < 2) return;
+    var loadStart = Math.min.apply(null, members.map(function (e) { return e.startMin; }));
+    var feasible = members.every(function (e) {
+      return loadStart + e.cookMin + (e.restMin || 0) <= plan.serveMin;
+    });
+    if (!feasible) return;
+    var combined = members.map(function (e) {
+      var cookEnd = loadStart + e.cookMin;
+      return Object.assign({}, e, { startMin: loadStart, cookEndMin: cookEnd,
+        readyMin: cookEnd + (e.restMin || 0), combined: true,
+        restShiftMin: (loadStart - e.startMin) });
+    });
+    var seqTotal = members.reduce(function (s, e) { return s + e.cookMin; }, 0);
+    var loadSpan = Math.max.apply(null, combined.map(function (e) { return e.cookEndMin; })) - loadStart;
+    groups.push({ tempF: members[0].tempF, tempC: members[0].tempC, loadStartMin: loadStart,
+                  members: combined, savedMin: seqTotal - loadSpan, serveMin: plan.serveMin });
+  });
+  return groups;
+}
+/* Rebuild a plan with the optimiser's groups applied: combined dishes start
+   together, their rests run after removal, every other dish is untouched,
+   and events/conflicts are recomputed from the combined entries. Returns
+   null when there is nothing combinable (caller keeps the original plan). */
+function applyOvenSharing(plan) {
+  var groups = optimiseOvenSharing(plan);
+  if (!groups.length) return null;
+  var combinedBySlug = {};
+  groups.forEach(function (g) { g.members.forEach(function (e) { combinedBySlug[e.slug] = e; }); });
+  var entries = plan.entries.map(function (e) { return combinedBySlug[e.slug] || e; })
+    .sort(function (x, y) { return x.startMin - y.startMin; });
+  var events = [];
+  entries.forEach(function (e) {
+    events.push({ time: e.startMin, type: "start", slug: e.slug, cookMin: e.cookMin,
+      text: (e.combined ? "Into the shared oven load: " : "Start the ") + e.name.toLowerCase() + " — " + e.methodName +
+            (e.tempF ? ", " + e.tempF + "°F (" + e.tempC + "°C)" : "") +
+            ", cooks " + fmtRange(e.cookLo, e.cookHi) });
+    if (e.restMin > 0) events.push({ time: e.cookEndMin, type: "rest", slug: e.slug, cookMin: 0,
+      text: e.name + " comes out — rest " + e.restMin + " min (" + e.restLabel + ")" +
+            (e.combined && e.readyMin < plan.serveMin ? " — ready " + fmtTimeOfDay(e.readyMin) + ", keeps warm until serving" : "") });
+    else events.push({ time: e.cookEndMin, type: "done", slug: e.slug, cookMin: 0,
+      text: e.name + " is done — no rest needed" + (e.combined && e.readyMin < plan.serveMin ? ", keeps warm until serving" : ", straight to the table at serving time") });
+  });
+  events.sort(function (x, y) { return x.time - y.time; });
+  events.push({ time: plan.serveMin, type: "serve", slug: null, cookMin: 0, text: "Serve everything" });
+  return { serveMin: plan.serveMin, entries: entries, events: events,
+           conflicts: detectConflicts(entries), ovenGroups: groups, combined: true };
+}
+
+/* ---------------- shareable meal-plan link ----------------
+   The chosen dishes (slug + method index) and the serving time ride in the
+   URL query string — ?d=chicken-breast.0,white-rice.0&serve=18:00 — so a
+   link rebuilds the identical plan in any browser. No server, no storage:
+   the plan lives only in the link itself. Unknown slugs/methods and bad
+   serving times are dropped/rejected, never guessed. */
+function encodePlanLink(picksList, serveStr) {
+  var d = picksList.map(function (p) { return p.slug + "." + (p.method || 0); }).join(",");
+  return "?d=" + encodeURIComponent(d) + "&serve=" + encodeURIComponent(serveStr || "");
+}
+function decodePlanLink(search, validSlugs) {
+  var params = {};
+  String(search || "").replace(/^\?/, "").split("&").forEach(function (kv) {
+    var i = kv.indexOf("=");
+    if (i > 0) params[kv.slice(0, i)] = decodeURIComponent(kv.slice(i + 1));
+  });
+  var picksList = [];
+  if (params.d) {
+    params.d.split(",").forEach(function (tok) {
+      var m = /^([a-z0-9-]+)\.(\d+)$/.exec(tok.trim());
+      if (m && (!validSlugs || validSlugs[m[1]])) picksList.push({ slug: m[1], method: parseInt(m[2], 10) });
+    });
+  }
+  var serve = params.serve && parseServeTime(params.serve) != null ? params.serve : null;
+  return { picks: picksList, serve: serve };
+}
+
+/* ---------------- thickness scaling (steak) ----------------
+   Only where the published data carries a rule. Steak's own published tip:
+   times are totals for a 1-inch steak, "add roughly 2 minutes per extra
+   ½ inch of thickness". thick = {base_in, add_per_half_in} surfaces exactly
+   that rule from data_foods.py — nothing is extrapolated below the base
+   thickness, because the published rule only speaks of EXTRA thickness. */
+function thicknessRange(lo, hi, thick, inches) {
+  if (lo == null || !thick || inches == null) return [lo, hi];
+  var extra = Math.max(0, Math.round((inches - thick.base_in) / 0.5)) * thick.add_per_half_in;
+  return [lo + extra, hi + extra];
+}
+
 if (typeof module !== "undefined" && module.exports) {
   module.exports = { fToC, cToF, kgToLb, lbToKg, cmToIn, timeRange, afConvert,
                      fmtMin, fmtRange, fmtClock, makeTimer, setTimer, startTimer, pauseTimer, tickTimer,
-                     parseServeTime, fmtTimeOfDay, resolveDish, detectConflicts, planSchedule };
+                     parseServeTime, fmtTimeOfDay, resolveDish, detectConflicts, planSchedule,
+                     optimiseOvenSharing, applyOvenSharing, encodePlanLink, decodePlanLink, thicknessRange };
 }
 
 /* ---------------- browser wiring ---------------- */
@@ -220,7 +332,9 @@ function initPlanner(items) {
       out = root.querySelector("[data-planner-out]"),
       status = root.querySelector("[data-planner-status]"),
       savedBox = root.querySelector("[data-planner-saved]"),
+      shareIn = root.querySelector("[data-planner-share-link]"),
       KEY = "cooktimes.plans.v1",
+      combineOn = false, /* oven-sharing optimiser is opt-in per render */
       stepTimers = {}; /* slug -> timer state machine (same core as dish pages) */
 
   function beep() {
@@ -264,11 +378,33 @@ function initPlanner(items) {
     if (serve == null) { out.innerHTML = '<p class="small">Pick a serving time to build the schedule.</p>'; return; }
     if (!chosen.length) { out.innerHTML = '<p class="small">Tick at least one dish above — the schedule appears here instantly.</p>'; return; }
     var dishes = chosen.map(function (p) { return resolveDish(bySlug[p.slug], p.method); });
-    var plan = planSchedule(dishes, serve);
+    var basePlan = planSchedule(dishes, serve);
+    var groups = optimiseOvenSharing(basePlan);
+    var plan = basePlan;
     var html = "";
+    if (combineOn && groups.length) {
+      var combinedPlan = applyOvenSharing(basePlan);
+      if (combinedPlan) plan = combinedPlan;
+    }
+    if (plan.combined) {
+      plan.ovenGroups.forEach(function (g) {
+        var names = g.members.map(function (e) { return e.name; }).join(" + ");
+        html += '<div class="combine-box"><strong>One oven load at ' + g.tempF + '°F (' + g.tempC + '°C):</strong> ' +
+                names + ' all go in together at ' + fmtTimeOfDay(g.loadStartMin) +
+                '. The oven runs ' + fmtMin(g.savedMin) + ' less in total than cooking them back-to-back' +
+                ' — everything still ready by ' + fmtTimeOfDay(plan.serveMin) +
+                '. Shorter dishes come out when their time is up and rest (or keep warm) until serving.</div>';
+      });
+    }
     plan.conflicts.forEach(function (c) {
       html += '<div class="conflict-box"><strong>Oven temperature conflict:</strong> ' + c.message +
               "<br>" + c.suggestion + "</div>";
+    });
+    if (!plan.combined) groups.forEach(function (g) {
+      var names = g.members.map(function (e) { return e.name; }).join(" + ");
+      html += '<div class="combine-box"><strong>Oven-sharing:</strong> ' + names + ' all cook at ' + g.tempF +
+              '°F — they can share one oven load and still be ready by ' + fmtTimeOfDay(serve) +
+              '. <button type="button" class="btn ghost tl-btn" data-combine-oven>Combine into one oven load</button></div>';
     });
     html += '<ol class="timeline">';
     plan.events.forEach(function (ev) {
@@ -285,6 +421,9 @@ function initPlanner(items) {
     html += '<p class="small">Planned on the top of each dish\'s published time range, plus its published rest, ' +
             'so everything is ready by ' + fmtTimeOfDay(serve) + ' — the thermometer is still the final word for each dish.</p>';
     out.innerHTML = html;
+    var combineBtn = out.querySelector("[data-combine-oven]");
+    if (combineBtn) combineBtn.addEventListener("click", function () { combineOn = true; render(); });
+    if (shareIn) shareIn.value = window.location.origin + window.location.pathname + encodePlanLink(chosen, serveIn.value);
     out.querySelectorAll("[data-step-timer]").forEach(function (b) {
       b.addEventListener("click", function () {
         var slug = b.getAttribute("data-step-timer"), mins = parseInt(b.getAttribute("data-minutes"), 10);
@@ -353,12 +492,41 @@ function initPlanner(items) {
   });
   serveIn.addEventListener("input", render);
   serveIn.addEventListener("change", render);
+
+  /* Shareable plan link: ?d=slug.method,…&serve=HH:MM rebuilds this plan. */
+  var copyBtn = root.querySelector("[data-planner-copy-link]");
+  if (copyBtn && shareIn) copyBtn.addEventListener("click", function () {
+    shareIn.select();
+    function done() { status.textContent = "Plan link copied — anyone opening it sees this exact plan."; }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(shareIn.value).then(done, function () {
+        try { document.execCommand("copy"); done(); } catch (e) { status.textContent = "Copy the link from the box above."; }
+      });
+    } else {
+      try { document.execCommand("copy"); done(); } catch (e) { status.textContent = "Copy the link from the box above."; }
+    }
+  });
+  try {
+    var linked = decodePlanLink(window.location.search, bySlug);
+    if (linked.picks.length) {
+      if (linked.serve) serveIn.value = linked.serve;
+      root.querySelectorAll("[data-dish-check]").forEach(function (cb) { cb.checked = false; });
+      linked.picks.forEach(function (pk) {
+        var cb = root.querySelector('[data-dish-check="' + pk.slug + '"]'),
+            sel = root.querySelector('[data-dish-method="' + pk.slug + '"]');
+        if (cb) cb.checked = true;
+        if (sel && sel.options[pk.method]) sel.value = String(pk.method);
+      });
+      status.textContent = "Opened from a shared plan link — this is the exact plan the link describes.";
+    }
+  } catch (e) { /* a malformed link just leaves the default plan */ }
+
   paintSaved();
   render();
 }
 
 function initItem(data) {
-  var state = { method: 0, size: null, unit: "lb", doneness: data.doneness ? 1 : 0 };
+  var state = { method: 0, size: null, unit: "lb", doneness: data.doneness ? 1 : 0, thickness: null, thickUnit: "in" };
   var controls = document.querySelector("[data-calc-controls]"),
       out = document.querySelector("[data-calc-out]"),
       basis = document.querySelector("[data-calc-basis]"),
@@ -422,6 +590,9 @@ function initItem(data) {
     var m = data.methods[state.method];
     if (m.kind === "doneness" && data.doneness) {
       var d = data.doneness[Math.min(state.doneness, data.doneness.length - 1)];
+      /* Thickness scaling only where the method carries the food's own
+         published rule (steak: +~2 min per extra ½ inch over 1 inch). */
+      if (m.thick) return thicknessRange(d[3], d[4], m.thick, state.thickness == null ? m.thick.base_in : state.thickness);
       return [d[3], d[4]];
     }
     return timeRange(m, state.size);
@@ -488,7 +659,48 @@ function initItem(data) {
     } else {
       html = donenessButtons();
     }
+    if (m.thick) {
+      if (state.thickness == null) state.thickness = m.thick.base_in;
+      html += '<div class="calc-controls"><label class="fld">Thickness ' +
+        '<input type="number" data-thick-num min="' + m.thick.base_in + '" max="3" step="0.5"></label>' +
+        '<span class="unit-toggle"><button type="button" data-thick-unit="in">inches</button>' +
+        '<button type="button" data-thick-unit="cm">cm</button></span></div>' +
+        '<input type="range" data-thick-range min="' + m.thick.base_in + '" max="3" step="0.5" aria-label="Thickness in inches">' +
+        '<p class="small">Published times are for a ' + m.thick.base_in + '-inch steak. This site\'s published rule adds about ' +
+        m.thick.add_per_half_in + ' minutes per extra ½ inch — the rule only covers extra thickness, and the thermometer still decides.</p>';
+    }
     controls.innerHTML = html;
+
+    var tNum = controls.querySelector("[data-thick-num]"),
+        tRange = controls.querySelector("[data-thick-range]");
+    function paintThick() {
+      if (!tNum) return;
+      var v = state.thickUnit === "cm" ? state.thickness * 2.54 : state.thickness;
+      tNum.value = Math.round(v * 100) / 100;
+      if (tRange) tRange.value = state.thickness;
+      controls.querySelectorAll("[data-thick-unit]").forEach(function (b) {
+        b.classList.toggle("active", b.getAttribute("data-thick-unit") === state.thickUnit);
+      });
+    }
+    if (tNum) {
+      tNum.addEventListener("input", function () {
+        var v = parseFloat(tNum.value);
+        if (isNaN(v) || v <= 0) return;
+        state.thickness = state.thickUnit === "cm" ? cmToIn(v) : v;
+        if (tRange) tRange.value = state.thickness;
+        refresh();
+      });
+      tRange.addEventListener("input", function () {
+        state.thickness = parseFloat(tRange.value);
+        paintThick(); refresh();
+      });
+      controls.querySelectorAll("[data-thick-unit]").forEach(function (b) {
+        b.addEventListener("click", function () {
+          state.thickUnit = b.getAttribute("data-thick-unit"); paintThick();
+        });
+      });
+      paintThick();
+    }
 
     var num = controls.querySelector("[data-size-num]"),
         range = controls.querySelector("[data-size-range]");
@@ -533,6 +745,7 @@ function initItem(data) {
     b.addEventListener("click", function () {
       state.method = parseInt(b.getAttribute("data-method"), 10);
       state.size = null;
+      state.thickness = null;
       document.querySelectorAll("[data-method]").forEach(function (x, i) {
         x.classList.toggle("active", i === state.method);
       });

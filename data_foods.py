@@ -178,7 +178,8 @@ ITEMS += [
       safe=(145, 63), safe_label="USDA safe minimum — beef steaks",
       safe_note="USDA safe minimum for beef steaks: 145°F (63°C) with a 3-minute rest. The rare and medium-rare rows below that line are chef preferences served in restaurants worldwide — they are shown for information, clearly marked, and the USDA minimum is the only row we call 'safe'.",
       rest="Rest at least 3 minutes (USDA); 5–10 for thick cuts",
-      methods=[dict(name="Grill or heavy pan — high heat, 1-inch steak", tempF=None, tempC=None, kind="doneness")],
+      methods=[dict(name="Grill or heavy pan — high heat, 1-inch steak", tempF=None, tempC=None, kind="doneness",
+                    thick=dict(base_in=1, add_per_half_in=2))],  # surfaces the tip below: +~2 min per extra ½ inch over the 1-inch baseline
       airfryer=None,
       doneness=[("Rare — cool red centre", 120, 49, 8, 10),
                 ("Medium rare — warm red centre", 130, 54, 10, 12),

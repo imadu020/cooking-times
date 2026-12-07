@@ -347,6 +347,11 @@ def planner_tool_html():
   <div data-planner-out></div>
   <div class="ad-slot" data-slot="planner-results"></div>
   <div class="timer-row">
+    <label class="fld">Share this plan <input type="text" data-planner-share-link readonly size="42"></label>
+    <button type="button" class="btn ghost" data-planner-copy-link>Copy plan link</button>
+    <span class="small">The link carries the dishes and serving time in the URL itself — opening it rebuilds this exact plan. No server, no account, nothing stored.</span>
+  </div>
+  <div class="timer-row">
     <button type="button" class="btn" data-planner-save>Save this plan</button>
     <span class="small">Saved plans live in your browser on <strong>this device only</strong> — no account, nothing uploaded.</span>
   </div>
@@ -357,7 +362,8 @@ def planner_tool_html():
   range plus its published rest, so food is ready by serving time rather than after it — your oven and your
   thermometer still have the final word. One oven can only hold one temperature at a time: if two dishes
   need different temperatures at once, the planner flags it plainly and suggests an order instead of
-  pretending they can share.</p>
+  pretending they can share. Dishes at the <em>same</em> temperature are different: when they can share one
+  oven load and still all be ready by serving time, the planner offers to combine them — and only then.</p>
 </section>
 <script type="application/json" id="planner-data">{json.dumps(planner_data())}</script>"""
 
@@ -371,6 +377,10 @@ PLANNER_FAQS = [
      "Only in your own browser, on this device (localStorage). Nothing is uploaded and there is no account — clearing your browser data deletes them."),
     ("Can I start a timer from the schedule?",
      "Yes. Every 'start' step in the timeline has its own timer button, preset to that dish's cook time — the same timer the dish's own page uses."),
+    ("Can two dishes share one oven load?",
+     "Yes — when they cook at exactly the same temperature. The planner offers a 'Combine into one oven load' option: both dishes go in together when the longer one would have started, each still cooks for its full published time, and the shorter one's rest simply runs longer after it comes out. The combined plan is only offered when every dish is still ready by your serving time; if combining would make anything late, the option is not shown."),
+    ("How do I share a meal plan?",
+     "Copy the plan link under the schedule. The dishes and serving time are encoded in the link itself — whoever opens it sees the identical plan rebuilt in their browser. Nothing is uploaded or stored anywhere."),
 ]
 
 
@@ -381,7 +391,9 @@ def planner_page():
   <h1>Every dish on the table <span>at the same time</span></h1>
   <p class="lede">Pick dishes from all {N_ITEMS} CookTimes foods, set the time you want to eat, and get one
   combined cooking schedule — each start time worked backwards from serving time using the dish's real
-  cook time and rest time. Oven-temperature clashes are flagged honestly, and every step starts its own timer.</p>
+  cook time and rest time. Oven-temperature clashes are flagged honestly, dishes at the same temperature
+  can be combined into one oven load, every step starts its own timer, and the whole plan can be shared
+  as a single link.</p>
 </section>
 {planner_tool_html()}
 <section>
@@ -401,6 +413,8 @@ def item_json(item):
                                    "base_lo", "base_hi", "default_lb", "default_in", "basis")}
         if "bands" in m:
             d["bands"] = m["bands"]
+        if "thick" in m:
+            d["thick"] = m["thick"]
         ms.append(d)
     return json.dumps({"methods": ms, "doneness": item.get("doneness"),
                        "safe": item.get("safe")})
