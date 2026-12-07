@@ -108,6 +108,9 @@ def head(title, desc, path, ld_extra="", noindex=False):
 <link rel="icon" href="/favicon-16.png" sizes="16x16" type="image/png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/site.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/css/style.css">
 <script type="application/ld+json">{ld}</script>
 {ld_extra}
@@ -222,7 +225,13 @@ def directory():
 def foot():
     # Smartlink: when this site's Adsterra Smartlink key exists, add the labelled
     # "Sponsored" footer link here (fleet pattern — see assets/js/ads.js config).
-    return f"""<div class="ad-slot" data-slot="page-bottom"></div>
+    return f"""<section class="closing-band">
+  <p class="eyebrow eyebrow-light">CookTimes</p>
+  <h2>How long do I cook it? Answered in seconds.</h2>
+  <p class="closing-lede">Times and temperatures for {N_ITEMS} everyday foods, every safe temperature checked against USDA guidance. Times are a guide for the size stated — a food thermometer in the thickest part is always the final word.</p>
+  <p><a class="btn btn-light" href="/">Find a cooking time</a></p>
+</section>
+<div class="ad-slot" data-slot="page-bottom"></div>
 </main>
 {sisters()}
 <footer class="site-foot">
@@ -396,7 +405,7 @@ def planner_page():
   as a single link.</p>
 </section>
 {planner_tool_html()}
-<section>
+<section class="band-tint">
   <h2>Common questions</h2>
   {faq_html(PLANNER_FAQS)}
 </section>"""
@@ -569,7 +578,7 @@ def item_page(item):
 {safe_html}
 {don_html}
 {methods_table}
-<section>
+<section class="band-tint">
   <h2>Tips that actually matter</h2>
   <div class="steps">{tips_html}</div>
 </section>
@@ -610,7 +619,7 @@ def category_page(cat_key):
         for it in items if it.get("safe"))
     safe_tbl = ""
     if safe_rows:
-        safe_tbl = f"""<section>
+        safe_tbl = f"""<section class="band-tint">
   <h2>Safe minimum temperatures — {esc(name)}</h2>
   <table class="data"><thead><tr><th>Food</th><th>USDA safe minimum</th><th>Applies to</th></tr></thead><tbody>{safe_rows}</tbody></table>
   <p class="small">Full chart: <a href="/safe-temperatures/">every USDA safe temperature</a>.</p>
@@ -677,7 +686,7 @@ def safe_temps_page():
   core (or 70°C held for 2 minutes). Where USDA and FSA figures differ by a degree — poultry is 165°F = 74°C
   in the US chart — cooking to the higher figure satisfies both systems.</p>
 </section>
-<section>
+<section class="band-tint">
   <h2>How to take a temperature properly</h2>
   <div class="steps">
     <div class="step"><strong>Thickest part</strong>Push the probe into the centre of the thickest muscle — not near the surface, not in a pocket of fat.</div>
@@ -761,7 +770,7 @@ def af_converter_page():
   <p class="calc-out">Air fryer: <strong data-af-out>—</strong></p>
   <p class="small">Rule of thumb, not a guarantee: air fryer models differ, and dense foods (thick roasts, whole birds) belong in the oven. The food's safe internal temperature never changes — see the <a href="/safe-temperatures/">chart</a>.</p>
 </section>
-<section>
+<section class="band-tint">
   <h2>Standard conversions</h2>
   <table class="data"><thead><tr><th>Oven</th><th>Air fryer</th><th>Time example</th><th>Time example</th></tr></thead>
   <tbody>{rows}</tbody></table>
@@ -794,43 +803,82 @@ def home_page():
         f'<span class="card-ex">{esc(b)}</span><span class="card-go">{len(BY_CAT[k])} foods →</span></a>'
         for k, n, b in CATS)
     chart_rows = "".join(f"<tr><th>{a}</th><td><strong>{b}</strong></td><td>{c}</td></tr>" for a, b, c, _ in USDA_CHART[:6])
+    # Hero product panel: chicken breast's REAL answer, from the same data
+    # its own page renders (default_range + methods + USDA safe minimum).
+    cb = BY_SLUG["chicken-breast"]
+    cbm = cb["methods"][0]
+    cb_lo, cb_hi = default_range(cb)
+    cb_time = fmt_min(cb_lo) if cb_lo == cb_hi else f"{fmt_min(cb_lo)} – {fmt_min(cb_hi)}"
+    cb_tabs = "".join(
+        f'<span class="tab{" active" if i == 0 else ""}">{esc(m["name"])}</span>'
+        for i, m in enumerate(cb["methods"]))
+    cb_cells = (
+        f'<div class="answer-cell"><span class="answer-label">Time</span>'
+        f'<span class="answer-big">{cb_time}</span>'
+        f'<span class="answer-sub">{esc(cbm["name"])} — {esc(cbm.get("basis") or "")}</span></div>'
+        f'<div class="answer-cell"><span class="answer-label">Cook at</span>'
+        f'<span class="answer-big">{cbm["tempF"]}°F</span>'
+        f'<span class="answer-sub">{cbm["tempC"]}°C — {esc(cbm["name"].split("—")[0].strip())}</span></div>'
+        f'<div class="answer-cell"><span class="answer-label">Safe minimum (USDA)</span>'
+        f'<span class="answer-big">{cb["safe"][0]}°F</span>'
+        f'<span class="answer-sub">{cb["safe"][1]}°C internal — thermometer in the thickest part</span></div>')
     body = f"""
-<section class="hero">
-  <p class="kicker">Free · No sign-up · The answer first</p>
+<section class="hero hero-band">
+  <p class="eyebrow eyebrow-light">Free · No sign-up · The answer first</p>
   <h1>How long do I cook it? <span>Answered in seconds.</span></h1>
   <p class="lede">Pick a food and get the time, the temperature and a timer that starts preset —
   for {N_ITEMS} everyday foods, with every safe temperature taken straight from USDA guidance.
   No 1,500-word life story before the answer. The answer <em>is</em> the page.</p>
-  <label class="fld fld-big finder">What are you cooking?
-    <input type="text" data-finder placeholder="e.g. chicken breast, turkey, boiled eggs…" autocomplete="off">
-  </label>
-  <p class="dict-status" data-finder-status role="status"></p>
+  <div class="finder-panel">
+    <label class="fld fld-big">What are you cooking?
+      <input type="text" data-finder placeholder="e.g. chicken breast, turkey, boiled eggs…" autocomplete="off">
+    </label>
+    <p class="dict-status" data-finder-status role="status"></p>
+  </div>
+  <div class="hero-panel">
+    <p class="hero-panel-name">Chicken breast <span>— a real answer, exactly as its page gives it</span></p>
+    <div class="method-tabs">{cb_tabs}</div>
+    <div class="answer-grid">{cb_cells}</div>
+    <p class="small">Every food page opens with its answer in this form. <a href="/chicken-breast/">Open chicken breast for the calculator &amp; preset timer →</a></p>
+  </div>
 </section>
-<section>
+<section class="after-hero">
+  <div class="proof-row">
+    <div class="stat"><span class="stat-num">{N_ITEMS}</span><span class="stat-label">foods — time, temperature &amp; a preset timer on every page</span></div>
+    <div class="stat"><span class="stat-num">165°F</span><span class="stat-label">USDA safe minimum for poultry — every safe temperature is the published USDA figure</span></div>
+    <div class="stat"><span class="stat-num">75°C</span><span class="stat-label">UK FSA core-temperature standard, shown alongside the USDA chart</span></div>
+    <div class="stat"><span class="stat-num">{CHECKED}</span><span class="stat-label">facts last checked against USDA / FoodSafety.gov guidance</span></div>
+  </div>
+  <p class="eyebrow">Meal planner</p>
   <h2>Cooking more than one thing? Plan the whole meal</h2>
   <p class="lede">Three dishes are already ticked below — set your serving time and watch the schedule
   build itself backwards, so everything is ready together. <a href="/meal-planner/">Open the full meal planner →</a></p>
 </section>
 {planner_tool_html()}
-<section>
-  <h2>Most searched</h2>
+<section class="band-tint">
+  <p class="eyebrow">Most searched</p>
+  <h2>The answers people ask for most</h2>
   <div class="cards">{pop}</div>
 </section>
 <section>
+  <p class="eyebrow">Categories</p>
   <h2>Browse by category</h2>
   <div class="cards">{cat_cards}</div>
 </section>
-<section>
+<section class="band-tint">
+  <p class="eyebrow">Food safety</p>
   <h2>The safe temperatures (USDA)</h2>
   <table class="data temp-chart"><thead><tr><th>Food</th><th>Safe minimum (°F)</th><th>(°C)</th></tr></thead>
   <tbody>{chart_rows}</tbody></table>
   <p><a href="/safe-temperatures/">The full chart, including the UK FSA 75°C standard →</a></p>
 </section>
 <section>
+  <p class="eyebrow">Full index</p>
   <h2>Every food, A–Z</h2>
   <div class="cards" data-finder-grid>{all_cards}</div>
 </section>
-<section>
+<section class="band-tint">
+  <p class="eyebrow">Honest answers</p>
   <h2>Questions, answered honestly</h2>
   {faq_html(HOME_FAQS)}
 </section>"""
