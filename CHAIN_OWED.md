@@ -19,10 +19,21 @@ and verified locally (spot-check 26/26, calc tests 24/24, timer tests 19/19).
 5. **Bing** — add + verify (msvalidate meta already in every head), submit sitemap.
 6. **GA4** — create a property in account "Imad's Websites" (417567704),
    then add the gtag block to `head()` in build.py (marked in code), rebuild, push.
-7. **Adsterra** — register the site (adult OFF; Native + 300×250 + 728×90 +
-   Smartlink; NO popunder/social bar), paste invoke keys into
-   `assets/js/ads.js` + the labelled footer Smartlink in build.py `foot()`,
-   rebuild, push.
+7. **Adsterra** — register the site (adult OFF; NO popunder/social bar) and
+   create FIVE units, then paste each invoke key into the matching commented
+   slot in `assets/js/ads.js` + the labelled footer Smartlink in build.py
+   `foot()`, rebuild, push. Keys owed, precisely:
+   - 728×90 banner → slot `page-top` (`PASTE_728x90_KEY`)
+   - 300×250 banner → slot `page-bottom` (`PASTE_300x250_KEY`)
+   - Native banner → slot `page-bottom` (`PASTE_NATIVE_KEY`)
+   - 300×250 banner → slot `after-answer`, food pages below the answer
+     cells (`PASTE_AFTER_ANSWER_300x250_KEY`)
+   - 300×250 banner → slot `planner-results`, below the meal-planner
+     timeline (`PASTE_PLANNER_300x250_KEY`)
+   - Smartlink URL → `smartlink` in ads.js + labelled "Sponsored" footer
+     link in build.py `foot()` (`PASTE_SMARTLINK_KEY`)
+   Slot structure for all of the above is already in place (7 Dec ads
+   track); empty slots remove themselves, so nothing shows until keys land.
 8. **WebMint hub card** — add CookTimes to webmintpk.pages.dev (colour
    #0277BD) and bump the hub service worker version.
 9. **Sibling directories** — sibling sites add CookTimes to their fleet

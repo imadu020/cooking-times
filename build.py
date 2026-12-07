@@ -345,6 +345,7 @@ def planner_tool_html():
     <label class="fld">Serving time <input type="time" data-planner-serve value="19:00"></label>
   </div>
   <div data-planner-out></div>
+  <div class="ad-slot" data-slot="planner-results"></div>
   <div class="timer-row">
     <button type="button" class="btn" data-planner-save>Save this plan</button>
     <span class="small">Saved plans live in your browser on <strong>this device only</strong> — no account, nothing uploaded.</span>
@@ -548,6 +549,7 @@ def item_page(item):
   <div class="answer-grid">{cells_html}</div>
   <p class="small">Times are a guide for the size stated — the thermometer is the rule. <a href="/safe-temperatures/">All USDA safe temperatures →</a></p>
 </section>
+<div class="ad-slot" data-slot="after-answer"></div>
 {calc}
 {af_html}
 {safe_html}

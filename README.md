@@ -48,8 +48,10 @@ recipe-blog SERP: the answer is the first, biggest thing on every page.
     (backwards scheduling on 3 dishes incl. rest time, doneness defaults,
     oven-temperature conflict detection incl. same-temp and rest-window
     non-conflicts).
-- Ads: fleet Adsterra slot pattern (page-top 728×90, page-bottom 300×250 +
-  Native, labelled footer Smartlink). Slots are empty placeholders until
+- Ads: fleet Adsterra slot pattern (page-top 728×90, after-answer 300×250
+  below the answer cells on food pages, planner-results 300×250 below the
+  meal-planner timeline, page-bottom 300×250 + Native, labelled footer
+  Smartlink). Slots are empty placeholders until
   this site's own invoke keys are pasted into `assets/js/ads.js` during the
   launch chain. **No popunder, no social bar — ever.**
 - Assumed production URL: https://cooking-times.pages.dev (confirm at Pages
