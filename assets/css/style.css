@@ -35,7 +35,7 @@ p{margin:.6em 0}
 .head-in{display:flex;align-items:center;gap:22px;padding:12px 24px;flex-wrap:wrap;max-width:1180px;margin:0 auto}
 .brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:1.25rem;color:var(--ink);text-decoration:none}
 .brand span{color:var(--brand)}
-.logo-mark{background:var(--brand);border-radius:var(--r-s);width:38px;height:38px;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:1.05rem;flex:0 0 auto}
+.logo-img{width:38px;height:38px;flex:0 0 auto;display:block}
 .site-head nav{display:flex;gap:4px;flex-wrap:wrap;margin-left:auto}
 .site-head nav a{color:var(--ink);text-decoration:none;padding:7px 12px;border-radius:var(--r-s);font-size:.98rem}
 .site-head nav a:hover{background:var(--tint-1)}
@@ -223,7 +223,7 @@ input[type=range]{width:100%;accent-color:var(--brand)}
   /* compact sticky header — the wrapped nav must not eat the viewport */
   .head-in{gap:8px 14px;padding-top:10px;padding-bottom:10px}
   .brand{font-size:1.1rem}
-  .logo-mark{width:32px;height:32px;font-size:.95rem}
+  .logo-img{width:32px;height:32px}
   .site-head nav{gap:2px}
   .site-head nav a{padding:5px 9px;font-size:.92rem}
   /* data tables breathe less so columns keep usable width */
