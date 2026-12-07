@@ -150,7 +150,7 @@ def sisters():
 DIRECTORY = [('Study & Scholarships',
   [('ScholarPath', 'https://web.scholarpath.workers.dev', 'Scholarships for Pakistani students'),
    ('Scholarship Deadline Wire', 'https://scholarship-deadline-wire.pages.dev', 'Verified scholarship deadlines, dated'),
-   ('Test Arena', 'https://test-arena.pages.dev', 'Every type of test, every level — timed mocks'),
+   ('Test Arena', 'https://test-arena-1nz.pages.dev', 'Every type of test, every level — timed mocks'),
    ('Result Hub', 'https://result-hub.pages.dev', 'Board notifications, past papers & study PDFs'),
    ('Meritwala', 'https://meritwala.pages.dev', 'MDCAT merit calculator'),
    ('GradeHisab', 'https://gradehisab.pages.dev', 'GPA & CGPA calculator'),
