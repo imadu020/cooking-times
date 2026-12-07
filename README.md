@@ -26,7 +26,14 @@ recipe-blog SERP: the answer is the first, biggest thing on every page.
   labelled as such). Plus a standalone oven→air-fryer converter, a full
   air-fryer times chart, the USDA safe-temperatures chart page, and an
   instant finder on the homepage.
-- Build: `python3 build.py` → 53 static pages + sitemap.xml + robots.txt +
+- **Meal Timeline Planner** (`/meal-planner/`, also embedded in the homepage
+  hero): pick any of the 39 foods + a serving time and it schedules every
+  dish **backwards** from serving time (top of each published cook range +
+  its published rest, parsed from the existing rest notes — no new numbers).
+  Oven-temperature conflicts are flagged plainly with a suggested order;
+  every timeline step starts that dish's timer; plans save to localStorage,
+  labelled "saved on this device".
+- Build: `python3 build.py` → 54 static pages + sitemap.xml + robots.txt +
   IndexNow key file. Data lives in `data_foods.py`; the JS pure core
   (`assets/js/app.js`) is shared by the pages and the Node tests.
 - Verify (all passing, 7 Dec 2026):
@@ -37,6 +44,10 @@ recipe-blog SERP: the answer is the first, biggest thing on every page.
     per-inch, turkey bands incl. kg input, air-fryer conversions, formatting).
   - `node tests/timer.test.mjs` — **19/19** timer checks (countdown vs a
     simulated clock, pause/resume, restart, clock formatting).
+  - `node tests/planner.test.mjs` — **24/24** meal-planner checks
+    (backwards scheduling on 3 dishes incl. rest time, doneness defaults,
+    oven-temperature conflict detection incl. same-temp and rest-window
+    non-conflicts).
 - Ads: fleet Adsterra slot pattern (page-top 728×90, page-bottom 300×250 +
   Native, labelled footer Smartlink). Slots are empty placeholders until
   this site's own invoke keys are pasted into `assets/js/ads.js` during the

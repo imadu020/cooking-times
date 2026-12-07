@@ -7,7 +7,7 @@ Every safe-minimum temperature in data_foods.py is the USDA /
 FoodSafety.gov published figure; the About page carries the sources.
 Times are the standard published chart ranges for each cut and method,
 always shown as a guide next to the thermometer rule."""
-import json, os
+import json, os, re
 from data_foods import ITEMS, BY_SLUG, BY_CAT, CATS
 
 BASE = "https://cooking-times.pages.dev"
@@ -74,7 +74,7 @@ def default_range(item):
     return time_range(m)
 
 
-NAV = [("Safe Temperatures", "/safe-temperatures/"), ("Air Fryer Times", "/air-fryer-times/"),
+NAV = [("Meal Planner", "/meal-planner/"), ("Safe Temperatures", "/safe-temperatures/"), ("Air Fryer Times", "/air-fryer-times/"),
        ("Air Fryer Converter", "/air-fryer-converter/"),
        ("Poultry", "/poultry/"), ("Beef", "/beef/"), ("Seafood", "/seafood/")]
 
@@ -275,6 +275,121 @@ def app_ld(name, path):
 
 def esc(s):
     return s.replace("&", "&amp;").replace("<", "&lt;")
+
+
+# ------------------------------------------------------------ meal planner
+def rest_minutes(item):
+    """Planning rest minutes from the item's own published rest note.
+    A stated range (e.g. 'Rest 15–20 minutes') plans on its UPPER end, so
+    the dish is ready by serving time; 'No rest' / 'Serve immediately' = 0.
+    Derived from the existing data only — no new numbers are invented."""
+    r = item["rest"]
+    if r.startswith("No rest") or r.startswith("Serve immediately"):
+        return 0
+    m = re.search(r"(\d+)\s*[–-]\s*(\d+)\s*minutes", r)
+    if m:
+        return int(m.group(2))
+    m = re.search(r"(\d+)\s*minutes", r)
+    return int(m.group(1)) if m else 0
+
+
+_NON_OVEN = ("air fryer", "pan", "grill", "stovetop", "boil", "steam")
+
+
+def is_oven_method(m):
+    if m.get("tempF") is None:
+        return False
+    name = m["name"].lower()
+    return not any(w in name for w in _NON_OVEN)
+
+
+def planner_data():
+    out = []
+    for it in ITEMS:
+        ms = []
+        for m in it["methods"]:
+            d = {k: m.get(k) for k in ("name", "tempF", "tempC", "kind", "lo", "hi",
+                                       "base_lo", "base_hi", "default_lb", "default_in", "basis")}
+            if "bands" in m:
+                d["bands"] = m["bands"]
+            d["isOven"] = is_oven_method(m)
+            ms.append(d)
+        out.append({"slug": it["slug"], "name": it["name"], "rest": it["rest"],
+                    "restMin": rest_minutes(it), "methods": ms, "doneness": it.get("doneness")})
+    return out
+
+
+PLANNER_DEFAULTS = ("chicken-breast", "white-rice", "broccoli")
+
+
+def planner_tool_html():
+    rows = ""
+    for it in ITEMS:
+        rm = rest_minutes(it)
+        lo, hi = default_range(it)
+        opts = "".join(f'<option value="{i}">{esc(m["name"])}</option>' for i, m in enumerate(it["methods"]))
+        checked = " checked" if it["slug"] in PLANNER_DEFAULTS else ""
+        rows += (f'<div class="planner-dish"><label class="planner-pick">'
+                 f'<input type="checkbox" data-dish-check="{it["slug"]}"{checked}> '
+                 f'<strong>{esc(it["name"])}</strong> '
+                 f'<span class="small">{fmt_min(lo) if lo == hi else fmt_min(lo) + " – " + fmt_min(hi)}'
+                 f' · rest {rm} min</span></label>'
+                 f'<select data-dish-method="{it["slug"]}" aria-label="Method for {esc(it["name"])}">{opts}</select></div>')
+    return f"""<section class="tool planner" data-planner id="meal-planner">
+  <h2>Meal timeline planner</h2>
+  <p>Tick the dishes, set the time you want to eat, and the planner works <strong>backwards</strong> from
+  serving time using each dish's own CookTimes cook time and rest time — one combined schedule, so
+  everything lands on the table together. Free, no sign-up.</p>
+  <div class="planner-dishes">{rows}</div>
+  <div class="filters">
+    <label class="fld">Serving time <input type="time" data-planner-serve value="19:00"></label>
+  </div>
+  <div data-planner-out></div>
+  <div class="timer-row">
+    <button type="button" class="btn" data-planner-save>Save this plan</button>
+    <span class="small">Saved plans live in your browser on <strong>this device only</strong> — no account, nothing uploaded.</span>
+  </div>
+  <p class="dict-status" data-planner-status role="status"></p>
+  <h3>Saved on this device</h3>
+  <div data-planner-saved></div>
+  <p class="small"><strong>Honest limits:</strong> the schedule plans on the top of each dish's published time
+  range plus its published rest, so food is ready by serving time rather than after it — your oven and your
+  thermometer still have the final word. One oven can only hold one temperature at a time: if two dishes
+  need different temperatures at once, the planner flags it plainly and suggests an order instead of
+  pretending they can share.</p>
+</section>
+<script type="application/json" id="planner-data">{json.dumps(planner_data())}</script>"""
+
+
+PLANNER_FAQS = [
+    ("How does the meal planner work out the start times?",
+     "Backwards. You set the serving time; for each dish the planner subtracts its cook time (the top of the published range on its CookTimes page) plus its published rest time. A dish that cooks 20 minutes and rests 5 starts 25 minutes before serving."),
+    ("What if two dishes need the oven at different temperatures?",
+     "One oven cannot hold two temperatures at once, and the planner says so plainly: it flags the overlap, names both temperatures, and suggests an order — cook one dish first and let it rest or keep warm, then cook the other — or use a pan, stovetop or air fryer method for one of them where the dish has one."),
+    ("Where are my saved plans stored?",
+     "Only in your own browser, on this device (localStorage). Nothing is uploaded and there is no account — clearing your browser data deletes them."),
+    ("Can I start a timer from the schedule?",
+     "Yes. Every 'start' step in the timeline has its own timer button, preset to that dish's cook time — the same timer the dish's own page uses."),
+]
+
+
+def planner_page():
+    body = f"""
+<section class="hero">
+  <p class="kicker">Free · No sign-up · Works backwards from serving time</p>
+  <h1>Every dish on the table <span>at the same time</span></h1>
+  <p class="lede">Pick dishes from all {N_ITEMS} CookTimes foods, set the time you want to eat, and get one
+  combined cooking schedule — each start time worked backwards from serving time using the dish's real
+  cook time and rest time. Oven-temperature clashes are flagged honestly, and every step starts its own timer.</p>
+</section>
+{planner_tool_html()}
+<section>
+  <h2>Common questions</h2>
+  {faq_html(PLANNER_FAQS)}
+</section>"""
+    return page("Meal Timeline Planner — Every Dish Ready at Serving Time | CookTimes",
+                "Free meal timeline planner: pick dishes, set a serving time, and get one backwards-planned cooking schedule with per-step timers and honest oven-temperature conflict warnings.",
+                "/meal-planner/", body, faq_ld(PLANNER_FAQS) + app_ld("Meal Timeline Planner", "/meal-planner/"))
 
 
 # ------------------------------------------------------------ item pages
@@ -676,6 +791,12 @@ def home_page():
   <p class="dict-status" data-finder-status role="status"></p>
 </section>
 <section>
+  <h2>Cooking more than one thing? Plan the whole meal</h2>
+  <p class="lede">Three dishes are already ticked below — set your serving time and watch the schedule
+  build itself backwards, so everything is ready together. <a href="/meal-planner/">Open the full meal planner →</a></p>
+</section>
+{planner_tool_html()}
+<section>
   <h2>Most searched</h2>
   <div class="cards">{pop}</div>
 </section>
@@ -740,10 +861,11 @@ def privacy_page():
     body = """
 <section class="hero"><h1>Privacy</h1></section>
 <section>
-<p>Every tool on CookTimes — the calculators, the converters and the timers — runs entirely in your
-browser. Nothing you type (a weight, a temperature, a time) is sent to a server, logged, or shared.
-There is no account and we ask for no personal details. This site shows ads served by Adsterra; ad
-partners may use cookies to show and measure ads.</p>
+<p>Every tool on CookTimes — the calculators, the converters, the timers and the meal planner — runs
+entirely in your browser. Nothing you type (a weight, a temperature, a time) is sent to a server,
+logged, or shared. Meal plans you save are stored only in your own browser (localStorage) on this
+device, and you can delete them there at any time. There is no account and we ask for no personal
+details. This site shows ads served by Adsterra; ad partners may use cookies to show and measure ads.</p>
 </section>"""
     return page("Privacy — CookTimes",
                 "CookTimes' calculators and timers run in your browser. Nothing you type is sent anywhere, and there is no account.",
@@ -763,6 +885,7 @@ for _it in ITEMS:
     PAGES[f'{_it["slug"]}/index.html'] = item_page(_it)
 for _k, _n, _b in CATS:
     PAGES[f"{_k}/index.html"] = category_page(_k)
+PAGES["meal-planner/index.html"] = planner_page()
 PAGES["safe-temperatures/index.html"] = safe_temps_page()
 PAGES["air-fryer-times/index.html"] = af_times_page()
 PAGES["air-fryer-converter/index.html"] = af_converter_page()

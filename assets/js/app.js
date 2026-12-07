@@ -72,9 +72,92 @@ function tickTimer(t, now) {
   return Math.max(0, Math.round((t.endAt - now) / 1000));
 }
 
+/* ---------------- meal planner core ----------------
+   Backwards scheduling: a dish is ready at the serving time, so
+   start = serve − (cook + rest). Planning uses the TOP of each published
+   cook-time range, so a dish is ready by serving time, never after it.
+   Rest minutes come from the dish's own published rest note (parsed by
+   build.py into restMin — the upper end of a stated range). */
+function parseServeTime(s) {
+  var m = /^(\d{1,2}):(\d{2})$/.exec(String(s || "").trim());
+  if (!m) return null;
+  var h = parseInt(m[1], 10), mi = parseInt(m[2], 10);
+  if (h > 23 || mi > 59) return null;
+  return h * 60 + mi;
+}
+function fmtTimeOfDay(mins) {
+  var t = ((Math.round(mins) % 1440) + 1440) % 1440;
+  var h = Math.floor(t / 60), m = t % 60;
+  return h + ":" + (m < 10 ? "0" : "") + m;
+}
+/* Flatten one database item + chosen method into a plannable dish. */
+function resolveDish(item, methodIdx, donenessIdx) {
+  var m = item.methods[methodIdx || 0];
+  var lo, hi;
+  if (m.kind === "doneness" && item.doneness) {
+    var di = donenessIdx == null ? (item.doneness.length > 1 ? 1 : 0) : donenessIdx;
+    var d = item.doneness[Math.min(di, item.doneness.length - 1)];
+    lo = d[3]; hi = d[4];
+  } else {
+    var size = m.default_lb != null ? m.default_lb : (m.default_in != null ? m.default_in : null);
+    var r = timeRange(m, size); lo = r[0]; hi = r[1];
+  }
+  return { slug: item.slug, name: item.name, methodName: m.name,
+           tempF: m.tempF != null ? m.tempF : null, tempC: m.tempC != null ? m.tempC : null,
+           isOven: !!m.isOven, cookLo: lo, cookHi: hi, restMin: item.restMin || 0,
+           restLabel: item.rest || "" };
+}
+/* Two oven dishes conflict when their COOKING windows (rest excluded)
+   overlap in time at different oven temperatures. One oven cannot hold
+   two temperatures at once — flagged plainly, never silently merged. */
+function detectConflicts(entries) {
+  var out = [];
+  for (var i = 0; i < entries.length; i++) for (var j = i + 1; j < entries.length; j++) {
+    var a = entries[i], b = entries[j];
+    if (!a.isOven || !b.isOven || a.tempF == null || b.tempF == null) continue;
+    if (a.tempF === b.tempF) continue;
+    var os = Math.max(a.startMin, b.startMin), oe = Math.min(a.cookEndMin, b.cookEndMin);
+    if (os < oe) {
+      var first = a.cookHi >= b.cookHi ? a : b, second = first === a ? b : a;
+      out.push({ a: a, b: b, tempA: a.tempF, tempB: b.tempF, overlapStart: os, overlapEnd: oe,
+        message: a.name + " needs " + a.tempF + "°F and " + b.name + " needs " + b.tempF +
+          "°F in the oven at the same time (" + fmtTimeOfDay(os) + "–" + fmtTimeOfDay(oe) +
+          "). One oven can't hold two temperatures at once.",
+        suggestion: "Suggested order: cook the " + first.name + " first, take it out to rest " +
+          "(or keep it warm), then cook the " + second.name + " — or move one dish to a different " +
+          "method (pan, stovetop or air fryer) if it has one." });
+    }
+  }
+  return out;
+}
+function planSchedule(dishes, serveMin) {
+  var entries = dishes.map(function (d) {
+    var cook = d.cookHi; /* plan on the top of the range: ready by serving, not after */
+    var total = cook + (d.restMin || 0);
+    var start = serveMin - total;
+    return Object.assign({}, d, { cookMin: cook, totalMin: total, startMin: start,
+                                  cookEndMin: start + cook, readyMin: serveMin });
+  }).sort(function (x, y) { return x.startMin - y.startMin; });
+  var events = [];
+  entries.forEach(function (e) {
+    events.push({ time: e.startMin, type: "start", slug: e.slug, cookMin: e.cookMin,
+      text: "Start the " + e.name.toLowerCase() + " — " + e.methodName +
+            (e.tempF ? ", " + e.tempF + "°F (" + e.tempC + "°C)" : "") +
+            ", cooks " + fmtRange(e.cookLo, e.cookHi) });
+    if (e.restMin > 0) events.push({ time: e.cookEndMin, type: "rest", slug: e.slug, cookMin: 0,
+      text: e.name + " comes out — rest " + e.restMin + " min (" + e.restLabel + ")" });
+    else events.push({ time: e.cookEndMin, type: "done", slug: e.slug, cookMin: 0,
+      text: e.name + " is done — no rest needed, straight to the table at serving time" });
+  });
+  events.sort(function (x, y) { return x.time - y.time; });
+  events.push({ time: serveMin, type: "serve", slug: null, cookMin: 0, text: "Serve everything" });
+  return { serveMin: serveMin, entries: entries, events: events, conflicts: detectConflicts(entries) };
+}
+
 if (typeof module !== "undefined" && module.exports) {
   module.exports = { fToC, cToF, kgToLb, lbToKg, cmToIn, timeRange, afConvert,
-                     fmtMin, fmtRange, fmtClock, makeTimer, setTimer, startTimer, pauseTimer, tickTimer };
+                     fmtMin, fmtRange, fmtClock, makeTimer, setTimer, startTimer, pauseTimer, tickTimer,
+                     parseServeTime, fmtTimeOfDay, resolveDish, detectConflicts, planSchedule };
 }
 
 /* ---------------- browser wiring ---------------- */
@@ -82,6 +165,8 @@ if (typeof document !== "undefined") {
   document.addEventListener("DOMContentLoaded", function () {
     initFinder();
     initConverter();
+    var plannerEl = document.getElementById("planner-data");
+    if (plannerEl) initPlanner(JSON.parse(plannerEl.textContent));
     var dataEl = document.getElementById("item-data");
     if (dataEl) initItem(JSON.parse(dataEl.textContent));
   });
@@ -121,6 +206,155 @@ function initConverter() {
   }
   [t, unit, time].forEach(function (el) { el.addEventListener("input", run); el.addEventListener("change", run); });
   run();
+}
+
+/* ---------------- meal planner wiring ----------------
+   Plans are saved in localStorage on this device only — nothing is
+   uploaded, there is no account. Key: cooktimes.plans.v1 */
+function initPlanner(items) {
+  var root = document.querySelector("[data-planner]");
+  if (!root) return;
+  var bySlug = {};
+  items.forEach(function (it) { bySlug[it.slug] = it; });
+  var serveIn = root.querySelector("[data-planner-serve]"),
+      out = root.querySelector("[data-planner-out]"),
+      status = root.querySelector("[data-planner-status]"),
+      savedBox = root.querySelector("[data-planner-saved]"),
+      KEY = "cooktimes.plans.v1",
+      stepTimers = {}; /* slug -> timer state machine (same core as dish pages) */
+
+  function beep() {
+    try {
+      var ctx = beep.ctx || (beep.ctx = new (window.AudioContext || window.webkitAudioContext)());
+      [0, 0.35].forEach(function (off) {
+        var o = ctx.createOscillator(), g = ctx.createGain();
+        o.frequency.value = 880; o.type = "sine";
+        g.gain.setValueAtTime(0.0001, ctx.currentTime + off);
+        g.gain.exponentialRampToValueAtTime(0.25, ctx.currentTime + off + 0.03);
+        g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + off + 0.3);
+        o.connect(g); g.connect(ctx.destination);
+        o.start(ctx.currentTime + off); o.stop(ctx.currentTime + off + 0.32);
+      });
+    } catch (e) { /* flashing display still fires */ }
+  }
+  setInterval(function () {
+    Object.keys(stepTimers).forEach(function (slug) {
+      var t = stepTimers[slug];
+      var disp = out.querySelector('[data-step-display="' + slug + '"]');
+      if (!disp) return;
+      var r = tickTimer(t, Date.now());
+      disp.textContent = fmtClock(r);
+      if (t.running && r <= 0) { pauseTimer(t, Date.now()); t.remaining = 0; disp.classList.add("done"); beep(); }
+    });
+  }, 250);
+
+  function picks() {
+    var list = [];
+    root.querySelectorAll("[data-dish-check]").forEach(function (cb) {
+      if (!cb.checked) return;
+      var sel = root.querySelector('[data-dish-method="' + cb.getAttribute("data-dish-check") + '"]');
+      list.push({ slug: cb.getAttribute("data-dish-check"), method: sel ? parseInt(sel.value, 10) : 0 });
+    });
+    return list;
+  }
+
+  function render() {
+    var serve = parseServeTime(serveIn.value);
+    var chosen = picks();
+    if (serve == null) { out.innerHTML = '<p class="small">Pick a serving time to build the schedule.</p>'; return; }
+    if (!chosen.length) { out.innerHTML = '<p class="small">Tick at least one dish above — the schedule appears here instantly.</p>'; return; }
+    var dishes = chosen.map(function (p) { return resolveDish(bySlug[p.slug], p.method); });
+    var plan = planSchedule(dishes, serve);
+    var html = "";
+    plan.conflicts.forEach(function (c) {
+      html += '<div class="conflict-box"><strong>Oven temperature conflict:</strong> ' + c.message +
+              "<br>" + c.suggestion + "</div>";
+    });
+    html += '<ol class="timeline">';
+    plan.events.forEach(function (ev) {
+      html += '<li class="tl-step tl-' + ev.type + '"><span class="tl-time">' + fmtTimeOfDay(ev.time) + "</span>" +
+              '<span class="tl-text">' + ev.text + "</span>";
+      if (ev.type === "start") {
+        html += ' <span class="tl-timer"><button type="button" class="btn ghost tl-btn" data-step-timer="' + ev.slug +
+                '" data-minutes="' + ev.cookMin + '">Start timer (' + fmtMin(ev.cookMin) + ')</button>' +
+                ' <span class="tl-display" data-step-display="' + ev.slug + '">' + fmtClock(ev.cookMin * 60) + "</span></span>";
+      }
+      html += "</li>";
+    });
+    html += "</ol>";
+    html += '<p class="small">Planned on the top of each dish\'s published time range, plus its published rest, ' +
+            'so everything is ready by ' + fmtTimeOfDay(serve) + ' — the thermometer is still the final word for each dish.</p>';
+    out.innerHTML = html;
+    out.querySelectorAll("[data-step-timer]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var slug = b.getAttribute("data-step-timer"), mins = parseInt(b.getAttribute("data-minutes"), 10);
+        var t = stepTimers[slug] || (stepTimers[slug] = makeTimer(mins * 60));
+        if (t.running) { pauseTimer(t, Date.now()); b.textContent = "Resume timer"; }
+        else {
+          if (tickTimer(t, Date.now()) <= 0) setTimer(t, mins * 60);
+          var disp = out.querySelector('[data-step-display="' + slug + '"]');
+          if (disp) disp.classList.remove("done");
+          startTimer(t, Date.now()); b.textContent = "Pause timer";
+        }
+      });
+    });
+  }
+
+  function loadPlans() { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) { return []; } }
+  function paintSaved() {
+    var plans = loadPlans();
+    if (!plans.length) { savedBox.innerHTML = '<p class="small">No saved plans yet on this device.</p>'; return; }
+    savedBox.innerHTML = plans.map(function (p, i) {
+      return '<div class="saved-plan"><span><strong>' + p.name + '</strong> <span class="small">serving ' + p.serve +
+             ' · saved on this device</span></span>' +
+             '<span><button type="button" class="btn ghost tl-btn" data-plan-load="' + i + '">Load</button> ' +
+             '<button type="button" class="btn ghost tl-btn" data-plan-del="' + i + '">Delete</button></span></div>';
+    }).join("");
+    savedBox.querySelectorAll("[data-plan-load]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var p = loadPlans()[parseInt(b.getAttribute("data-plan-load"), 10)];
+        if (!p) return;
+        serveIn.value = p.serve;
+        root.querySelectorAll("[data-dish-check]").forEach(function (cb) { cb.checked = false; });
+        p.picks.forEach(function (pk) {
+          var cb = root.querySelector('[data-dish-check="' + pk.slug + '"]'),
+              sel = root.querySelector('[data-dish-method="' + pk.slug + '"]');
+          if (cb) cb.checked = true;
+          if (sel) sel.value = String(pk.method);
+        });
+        status.textContent = "Loaded: " + p.name + " (saved on this device).";
+        render();
+      });
+    });
+    savedBox.querySelectorAll("[data-plan-del]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var plans = loadPlans();
+        plans.splice(parseInt(b.getAttribute("data-plan-del"), 10), 1);
+        try { localStorage.setItem(KEY, JSON.stringify(plans)); } catch (e) {}
+        paintSaved();
+      });
+    });
+  }
+
+  var saveBtn = root.querySelector("[data-planner-save]");
+  if (saveBtn) saveBtn.addEventListener("click", function () {
+    var chosen = picks();
+    if (!chosen.length) { status.textContent = "Tick at least one dish before saving."; return; }
+    var plans = loadPlans();
+    var name = "Meal plan — serve " + serveIn.value + ", " + chosen.length + (chosen.length === 1 ? " dish" : " dishes");
+    plans.unshift({ name: name, serve: serveIn.value, picks: chosen, savedAt: new Date().toISOString() });
+    try { localStorage.setItem(KEY, JSON.stringify(plans)); status.textContent = "Saved on this device: " + name + "."; }
+    catch (e) { status.textContent = "Saving failed — this browser blocked local storage."; }
+    paintSaved();
+  });
+
+  root.querySelectorAll("[data-dish-check],[data-dish-method]").forEach(function (el) {
+    el.addEventListener("change", render);
+  });
+  serveIn.addEventListener("input", render);
+  serveIn.addEventListener("change", render);
+  paintSaved();
+  render();
 }
 
 function initItem(data) {
