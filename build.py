@@ -286,6 +286,14 @@ def esc(s):
     return s.replace("&", "&amp;").replace("<", "&lt;")
 
 
+# Branded card tile (Design Elevation Pass 2, kit §5): one consistent SVG
+# mark on a tinted tile at the head of every food/category card.
+CARD_TILE = ('<span class="card-tile" aria-hidden="true">'
+             '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
+             'stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/>'
+             '<path d="M12 7v5l3 2"/></svg></span>')
+
+
 # ------------------------------------------------------------ meal planner
 def rest_minutes(item):
     """Planning rest minutes from the item's own published rest note.
@@ -406,6 +414,7 @@ def planner_page():
 </section>
 {planner_tool_html()}
 <section class="band-tint">
+  <p class="eyebrow">Questions</p>
   <h2>Common questions</h2>
   {faq_html(PLANNER_FAQS)}
 </section>"""
@@ -467,6 +476,7 @@ def item_page(item):
 
     # calculator panel — controls depend on the first method's kind; JS re-renders per method
     calc = f"""<section class="tool" id="calculator">
+  <p class="eyebrow">Calculator</p>
   <h2>Time calculator &amp; timer</h2>
   {tabs}
   <p class="method-line" data-method-line></p>
@@ -493,6 +503,7 @@ def item_page(item):
     if af_kind == "auto" and m0.get("tempC"):
         af = af_convert(m0, lo, hi)
         af_html = f"""<section class="af-strip">
+  <p class="eyebrow">Air fryer</p>
   <h2>In an air fryer</h2>
   <p><strong>{af["tempF"]}°F ({af["tempC"]}°C) for {fmt_min(af["lo"])} – {fmt_min(af["hi"])}</strong> —
   converted from the oven method above by the standard rule of thumb (20°C lower, about 25% less time).
@@ -500,6 +511,7 @@ def item_page(item):
 </section>"""
     elif af_kind == "native":
         af_html = f"""<section class="af-strip">
+  <p class="eyebrow">Air fryer</p>
   <h2>In an air fryer</h2>
   <p>This is one of the foods air fryers were made for — its air fryer time is one of the methods in the
   calculator above. See the full <a href="/air-fryer-times/">air fryer times chart</a> for everything else.</p>
@@ -509,6 +521,7 @@ def item_page(item):
     safe_html = ""
     if item.get("safe"):
         safe_html = f"""<section class="safe-box">
+  <p class="eyebrow">Food safety</p>
   <h2>The temperature that matters</h2>
   <p class="safe-big">{item["safe"][0]}°F <span>({item["safe"][1]}°C)</span></p>
   <p><strong>{esc(item["safe_label"])}.</strong> {esc(item["safe_note"])}</p>
@@ -516,6 +529,7 @@ def item_page(item):
 </section>"""
     else:
         safe_html = f"""<section class="safe-box">
+  <p class="eyebrow">Food safety</p>
   <h2>How to know it's done</h2>
   <p>{esc(item["safe_note"])}</p>
   <p class="small"><strong>Rest / finish:</strong> {esc(item["rest"])}</p>
@@ -532,6 +546,7 @@ def item_page(item):
                 t = fmt_min(dlo) if dlo == dhi else f"{fmt_min(dlo)} – {fmt_min(dhi)}"
             rows += f"<tr><th>{esc(label)}</th><td>{temp}</td><td>{t}</td></tr>"
         don_html = f"""<section>
+  <p class="eyebrow">Doneness</p>
   <h2>Doneness temperatures</h2>
   <table class="data"><thead><tr><th>Level</th><th>Centre temperature</th><th>Time (where it applies)</th></tr></thead>
   <tbody>{rows}</tbody></table>
@@ -548,6 +563,7 @@ def item_page(item):
             mrows += (f'<tr><th>{esc(m["name"])}</th><td>{method_temp_label(m)}</td>'
                       f'<td>{t}</td><td>{esc(m.get("basis") or "")}</td></tr>')
     methods_table = f"""<section>
+  <p class="eyebrow">All methods</p>
   <h2>All methods at a glance</h2>
   <table class="data"><thead><tr><th>Method</th><th>Temperature</th><th>Time</th><th>Basis</th></tr></thead>
   <tbody>{mrows}</tbody></table>
@@ -557,7 +573,7 @@ def item_page(item):
     tips_html = "".join(f'<div class="step">{esc(t)}</div>' for t in item["tips"])
     sibs = [s for s in BY_CAT[item["cat"]] if s["slug"] != slug][:6]
     rel = "".join(
-        f'<a class="card" href="/{s["slug"]}/"><span class="card-title">{esc(s["name"])}</span>'
+        f'<a class="card" href="/{s["slug"]}/">{CARD_TILE}<span class="card-title">{esc(s["name"])}</span>'
         f'<span class="card-ex">{esc(s["blurb"])}</span><span class="card-go">Time &amp; temperature →</span></a>'
         for s in sibs)
     title = f'How Long to Cook {item["name"]} — Time, Temperature & Timer | CookTimes'
@@ -579,14 +595,17 @@ def item_page(item):
 {don_html}
 {methods_table}
 <section class="band-tint">
+  <p class="eyebrow">Tips</p>
   <h2>Tips that actually matter</h2>
   <div class="steps">{tips_html}</div>
 </section>
 <section>
+  <p class="eyebrow">Questions</p>
   <h2>Common questions</h2>
   {faq_html(item["faqs"])}
 </section>
 <section>
+  <p class="eyebrow">Related times</p>
   <h2>Related cooking times</h2>
   <div class="cards">{rel}</div>
 </section>
@@ -603,7 +622,7 @@ def item_card(it):
     elif it.get("safe"):
         temp = f' · to {it["safe"][0]}°F'
     return (f'<a class="card item-card" href="/{it["slug"]}/" data-search="{esc((it["name"] + " " + it["aka"] + " " + CAT_NAME[it["cat"]]).lower())}">'
-            f'<span class="card-title">{esc(it["name"])}</span>'
+            f'{CARD_TILE}<span class="card-title">{esc(it["name"])}</span>'
             f'<span class="card-time">{t}{temp}</span>'
             f'<span class="card-ex">{esc(it["blurb"])}</span>'
             f'<span class="card-go">Time, temperature &amp; timer →</span></a>')
@@ -620,6 +639,7 @@ def category_page(cat_key):
     safe_tbl = ""
     if safe_rows:
         safe_tbl = f"""<section class="band-tint">
+  <p class="eyebrow">Food safety</p>
   <h2>Safe minimum temperatures — {esc(name)}</h2>
   <table class="data"><thead><tr><th>Food</th><th>USDA safe minimum</th><th>Applies to</th></tr></thead><tbody>{safe_rows}</tbody></table>
   <p class="small">Full chart: <a href="/safe-temperatures/">every USDA safe temperature</a>.</p>
@@ -680,6 +700,7 @@ def safe_temps_page():
   <p class="small">Source: FoodSafety.gov "Safe Minimum Internal Temperature Chart" (USDA / FSIS), checked {CHECKED}. Full sources on the <a href="/about/">About page</a>.</p>
 </section>
 <section class="safe-box">
+  <p class="eyebrow">UK standard</p>
   <h2>UK readers — the FSA standard</h2>
   <p class="safe-big">75°C <span>core temperature</span></p>
   <p>The UK Food Standards Agency standard is to cook food until it reaches <strong>75°C</strong> at the
@@ -687,6 +708,7 @@ def safe_temps_page():
   in the US chart — cooking to the higher figure satisfies both systems.</p>
 </section>
 <section class="band-tint">
+  <p class="eyebrow">Technique</p>
   <h2>How to take a temperature properly</h2>
   <div class="steps">
     <div class="step"><strong>Thickest part</strong>Push the probe into the centre of the thickest muscle — not near the surface, not in a pocket of fat.</div>
@@ -696,6 +718,7 @@ def safe_temps_page():
   </div>
 </section>
 <section>
+  <p class="eyebrow">Questions</p>
   <h2>Common questions</h2>
   {faq_html(SAFE_FAQS)}
 </section>"""
@@ -771,6 +794,7 @@ def af_converter_page():
   <p class="small">Rule of thumb, not a guarantee: air fryer models differ, and dense foods (thick roasts, whole birds) belong in the oven. The food's safe internal temperature never changes — see the <a href="/safe-temperatures/">chart</a>.</p>
 </section>
 <section class="band-tint">
+  <p class="eyebrow">Reference</p>
   <h2>Standard conversions</h2>
   <table class="data"><thead><tr><th>Oven</th><th>Air fryer</th><th>Time example</th><th>Time example</th></tr></thead>
   <tbody>{rows}</tbody></table>
@@ -799,7 +823,7 @@ def home_page():
     pop = "".join(item_card(BY_SLUG[s]) for s in POPULAR)
     all_cards = "".join(item_card(it) for it in ITEMS)
     cat_cards = "".join(
-        f'<a class="card" href="/{k}/"><span class="card-title">{esc(n)}</span>'
+        f'<a class="card" href="/{k}/">{CARD_TILE}<span class="card-title">{esc(n)}</span>'
         f'<span class="card-ex">{esc(b)}</span><span class="card-go">{len(BY_CAT[k])} foods →</span></a>'
         for k, n, b in CATS)
     chart_rows = "".join(f"<tr><th>{a}</th><td><strong>{b}</strong></td><td>{c}</td></tr>" for a, b, c, _ in USDA_CHART[:6])
