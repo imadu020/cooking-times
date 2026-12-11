@@ -10,6 +10,10 @@ function cToF(c) { return Math.round(c * 9 / 5 + 32); }
 function kgToLb(kg) { return kg * 2.20462; }
 function lbToKg(lb) { return lb / 2.20462; }
 function cmToIn(cm) { return cm / 2.54; }
+/* Conventional oven-dial equivalents, matching every food page
+   (400°F = 200°C site-wide) so the converter never disagrees with them. */
+var OVEN_C = { 250: 120, 275: 140, 300: 150, 325: 165, 350: 175, 375: 190, 400: 200, 425: 220, 450: 230 };
+function ovenC(f) { return OVEN_C[f] != null ? OVEN_C[f] : fToC(f); }
 
 function timeRange(m, size) {
   if (!m) return [null, null];
@@ -266,7 +270,7 @@ function thicknessRange(lo, hi, thick, inches) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { fToC, cToF, kgToLb, lbToKg, cmToIn, timeRange, afConvert,
+  module.exports = { fToC, ovenC, cToF, kgToLb, lbToKg, cmToIn, timeRange, afConvert,
                      fmtMin, fmtRange, fmtClock, makeTimer, setTimer, startTimer, pauseTimer, tickTimer,
                      parseServeTime, fmtTimeOfDay, resolveDish, detectConflicts, planSchedule,
                      optimiseOvenSharing, applyOvenSharing, encodePlanLink, decodePlanLink, thicknessRange };
@@ -310,7 +314,7 @@ function initConverter() {
   function run() {
     var v = parseFloat(t.value), mins = parseFloat(time.value);
     if (isNaN(v) || isNaN(mins)) { out.textContent = "—"; return; }
-    var c = unit.value === "F" ? fToC(v) : v;
+    var c = unit.value === "F" ? ovenC(v) : v;
     var f = unit.value === "F" ? v : cToF(v);
     var af = afConvert(f, c, mins, mins);
     out.textContent = af.tempF + "°F (" + af.tempC + "°C) for about " + fmtMin(af.lo) +

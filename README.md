@@ -36,26 +36,30 @@ recipe-blog SERP: the answer is the first, biggest thing on every page.
 - Build: `python3 build.py` → 54 static pages + sitemap.xml + robots.txt +
   IndexNow key file. Data lives in `data_foods.py`; the JS pure core
   (`assets/js/app.js`) is shared by the pages and the Node tests.
-- Verify (all passing, 7 Dec 2026):
+- Verify (all passing, 11 Dec 2026 deep review):
   - `python3 tests/spotcheck.py` — **26/26 USDA temperature spot-checks**
     against the FoodSafety.gov chart, °C equivalents, FSA 75°C presence,
-    rest-rule statements.
-  - `node tests/calc.test.mjs` — **24/24** calculator checks (per-lb,
+    rest-rule statements, plus 6 qualifier checks (poultry sausages 165°F,
+    ham 140°F qualifier, chef-target labelling, 400°F = 200°C everywhere).
+  - `node tests/calc.test.mjs` — **28/28** calculator checks (per-lb,
     per-inch, turkey bands incl. kg input, air-fryer conversions, formatting).
   - `node tests/timer.test.mjs` — **19/19** timer checks (countdown vs a
     simulated clock, pause/resume, restart, clock formatting).
-  - `node tests/planner.test.mjs` — **24/24** meal-planner checks
+  - `node tests/planner.test.mjs` — **24/24** meal-planner checks;
+    `node tests/beyond.test.mjs` — **29/29** oven-sharing/share-link checks
     (backwards scheduling on 3 dishes incl. rest time, doneness defaults,
     oven-temperature conflict detection incl. same-temp and rest-window
     non-conflicts).
 - Ads: fleet Adsterra slot pattern (page-top 728×90, after-answer 300×250
   below the answer cells on food pages, planner-results 300×250 below the
   meal-planner timeline, page-bottom 300×250 + Native, labelled footer
-  Smartlink). Slots are empty placeholders until
-  this site's own invoke keys are pasted into `assets/js/ads.js` during the
-  launch chain. **No popunder, no social bar — ever.**
-- Assumed production URL: https://cooking-times-alh.pages.dev (confirm at Pages
-  creation; if the project name differs, update `BASE` in build.py and rebuild).
+  Smartlink). Slots are empty placeholders: as of 11 Dec 2026 this site is
+  NOT in the fleet Adsterra inventory (58 sites) — registration + its own
+  keys are still owed (owner Chrome), never invent keys. **No popunder,
+  no social bar — ever.**
+- Live URL: https://cooking-times-alh.pages.dev (verified 11 Dec 2026).
+- SEO guard in `build.py`: every indexable page asserts title ≤60 chars and
+  meta description 140–160 chars at build time (53/53 pages, 11 Dec).
 - IndexNow key: `ec0da486dc3f38c3bbbd5df29daf3170` (key file at repo root;
   submit with `tools/submit_indexnow.py` once live).
 - Assets: `python3 tools/gen_assets.py` regenerates og.png + favicons (PIL).

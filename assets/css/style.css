@@ -230,3 +230,18 @@ input[type=range]{width:100%;accent-color:var(--brand)}
   table.data{font-size:.92rem}
   table.data th,table.data td{padding:7px 8px}
 }
+
+/* 11 Dec deep review: touch targets >=44px, 16px inputs (no iOS zoom),
+   tables scroll inside their own box instead of widening the page. */
+.site-head nav a{display:inline-flex;align-items:center;min-height:44px}
+.btn,.tab,.unit-toggle button,.tl-btn{min-height:44px}
+.tab{display:inline-flex;align-items:center;justify-content:center}
+.doneness-row .tab{flex-direction:column}
+.planner-pick{min-height:44px}
+.planner-dish select{font-size:16px;min-height:44px;padding:10px}
+.timer-custom input{min-height:44px}
+@media (max-width:640px){
+  .site-head nav a{padding:5px 9px}
+  table.data{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .answer-grid{grid-template-columns:1fr}
+}

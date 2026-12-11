@@ -2,7 +2,7 @@
    node tests/calc.test.mjs */
 import { createRequire } from "module";
 const require = createRequire(import.meta.url);
-const { timeRange, afConvert, fToC, cToF, kgToLb, fmtMin, fmtRange } = require("../assets/js/app.js");
+const { timeRange, afConvert, fToC, ovenC, cToF, kgToLb, fmtMin, fmtRange } = require("../assets/js/app.js");
 
 let fails = 0;
 function eq(got, want, label) {
@@ -43,6 +43,12 @@ eq(timeRange({ kind: "fixed", lo: 18, hi: 22 }, 99), [18, 22], "fixed ignores si
 /* Air fryer conversion: −20°C, −25% time */
 eq(afConvert(400, 200, 40, 50), { tempF: 356, tempC: 180, lo: 30, hi: 38 }, "AF convert 400°F/200°C, 40–50 min");
 eq(afConvert(425, 220, 20, 24), { tempF: 392, tempC: 200, lo: 15, hi: 18 }, "AF convert 425°F/220°C, 20–24 min");
+
+/* Converter must agree with food pages: conventional oven equivalents */
+eq(ovenC(400), 200, "oven 400°F = 200°C (site convention)");
+eq(ovenC(425), 220, "oven 425°F = 220°C (site convention)");
+eq(afConvert(425, ovenC(425), 18, 22), { tempF: 392, tempC: 200, lo: 14, hi: 17 }, "converter 425°F oven = chicken-breast page air-fryer strip");
+eq(ovenC(410), 210, "non-standard 410°F converts exactly");
 
 /* Unit conversions match the published chart */
 eq(fToC(165), 74, "165°F = 74°C");

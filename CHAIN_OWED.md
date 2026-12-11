@@ -1,16 +1,8 @@
-# Launch chain owed — CookTimes (built 7 Dec 2026, repo-complete, NOT live)
+# Launch chain owed — CookTimes (built 7 Dec 2026; LIVE at https://cooking-times-alh.pages.dev, deep-reviewed 11 Dec 2026)
 
-All steps need the owner's signed-in Chrome / fleet accounts, per the
-standard fleet chain. Nothing here blocks the build; the site is complete
-and verified locally (spot-check 26/26, calc tests 24/24, timer tests 19/19).
-
-1. **GitHub repo** `imadu020/cooking-times` — create in the cloud browser
-   (the fleet PAT cannot create repos), then push this repo (branch `main`).
-2. **Cloudflare Pages** project `cooking-times` (legacy import flow,
-   production branch `main`, framework None, build command EMPTY, output `/`)
-   → confirms the live URL https://cooking-times-alh.pages.dev. If the name is
-   taken and a suffixed URL is issued instead, update `BASE` in build.py,
-   rebuild, and re-push before continuing.
+Remaining steps need the owner's signed-in Chrome / fleet accounts.
+Done: GitHub repo `imadu020/cooking-times` (branch `main`) and Cloudflare
+Pages live at https://cooking-times-alh.pages.dev (both verified 11 Dec).
 3. **IndexNow** — ping all sitemap URLs once live (key
    `ec0da486dc3f38c3bbbd5df29daf3170`, key file already at repo root;
    `python3 tools/submit_indexnow.py`).

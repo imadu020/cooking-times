@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """SAFETY SPOT-CHECK — every safe-minimum temperature in data_foods.py is
 compared against the USDA / FoodSafety.gov "Safe Minimum Internal
-Temperature Chart" (the chart itself, checked 7 December 2026):
+Temperature Chart" (the chart itself, checked 11 December 2026):
 
   Poultry (all) 165°F · Ground beef/pork/veal/lamb 160°F ·
   Beef/veal/lamb steaks, roasts, chops 145°F + 3-min rest ·
@@ -60,7 +60,29 @@ for slug, want_f in USDA.items():
         if "rest" not in BY_SLUG[slug]["rest"].lower() and "3" not in BY_SLUG[slug]["safe_note"]:
             fails.append(f"{slug}: 145°F item does not state the 3-minute rest")
 
-print(f"Spot-check: {len(USDA)} USDA temperature checks")
+# 11 Dec deep-review regressions: qualifiers that stop a correct number
+# being read as a lower one for a different food.
+extra = 0
+def need(cond, msg):
+    global extra
+    extra += 1
+    if not cond:
+        fails.append(msg)
+need("165°F (74°C)" in BY_SLUG["sausages"]["safe_note"] and "chicken or turkey" in BY_SLUG["sausages"]["safe_note"],
+     "sausages: poultry-sausage 165°F qualifier missing from safe_note")
+need("165°F" in BY_SLUG["ham"]["safe_note"] and "145°F" in BY_SLUG["ham"]["safe_note"],
+     "ham: 140°F must keep its USDA-packaged qualifier (others 165°F, fresh 145°F)")
+need(all(m.get("tempC") == 200 for m in BY_SLUG["chicken-wings"]["methods"] if m.get("tempF") == 400),
+     "chicken-wings: 400°F must be 200°C everywhere (site convention)")
+root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+for slug in ("steak", "lamb-chops"):
+    html = open(os.path.join(root, slug, "index.html")).read()
+    need("Chef target" in html and "below the USDA safe minimum" in html and "Safe minimum (USDA)" in html,
+         f"{slug}: chef target must sit beside the USDA safe minimum in the answer cells")
+eggs = open(os.path.join(root, "boiled-eggs", "index.html")).read()
+need("Egg dishes (USDA)" in eggs, "boiled-eggs: 160°F cell must be labelled egg dishes, not boiled eggs")
+
+print(f"Spot-check: {len(USDA)} USDA temperature checks + {extra} qualifier checks")
 if fails:
     print("FAILURES:")
     for f in fails:

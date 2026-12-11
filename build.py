@@ -12,7 +12,7 @@ from data_foods import ITEMS, BY_SLUG, BY_CAT, CATS
 
 BASE = "https://cooking-times-alh.pages.dev"
 ROOT = os.path.dirname(os.path.abspath(__file__))
-CHECKED = "7 December 2026"
+CHECKED = "11 December 2026"
 INDEXNOW_KEY = "ec0da486dc3f38c3bbbd5df29daf3170"
 BRAND = "CookTimes"
 N_ITEMS = len(ITEMS)
@@ -25,12 +25,37 @@ DISCLAIMER = ("CookTimes gives cooking times and temperatures from USDA, FoodSaf
               "a food thermometer in the thickest part is always the final word.")
 
 
+def rhu(x):
+    """Round half up — mirrors JS Math.round (Python round() is banker's
+    rounding and disagreed with the browser on .5 values, e.g. 16.5 min)."""
+    import math
+    return math.floor(x + 0.5)
+
+
 def f2c(f):
-    return round((f - 32) * 5 / 9)
+    return rhu((f - 32) * 5 / 9)
+
+
+# Conventional oven-dial equivalents used consistently across the site
+# (400°F is shown as 200°C on every page, never 204/205°C in one place only).
+OVEN_C = {250: 120, 275: 140, 300: 150, 325: 165, 350: 175, 375: 190,
+          400: 200, 425: 220, 450: 230}
+
+
+def oven_c(f):
+    return OVEN_C.get(f, f2c(f))
+
+
+def fit_desc(candidates):
+    """First candidate inside the 140-160 char meta-description window."""
+    for c in candidates:
+        if c and 140 <= len(c) <= 160:
+            return c
+    raise ValueError(f"no meta description in 140-160 chars: {[len(c) for c in candidates]}")
 
 
 def fmt_min(m):
-    m = int(round(m))
+    m = rhu(m)
     if m < 60:
         return f"{m} min"
     h, r = divmod(m, 60)
@@ -44,10 +69,10 @@ def time_range(m, size=None):
         return (m["lo"], m["hi"]) if "lo" in m else (None, None)
     if k == "per_lb":
         s = size if size is not None else m["default_lb"]
-        return (round(m["lo"] * s + m.get("base_lo", 0)), round(m["hi"] * s + m.get("base_hi", 0)))
+        return (rhu(m["lo"] * s + m.get("base_lo", 0)), rhu(m["hi"] * s + m.get("base_hi", 0)))
     if k == "per_inch":
         s = size if size is not None else m["default_in"]
-        return (round(m["lo"] * s), round(m["hi"] * s))
+        return (rhu(m["lo"] * s), rhu(m["hi"] * s))
     if k == "bands":
         s = size if size is not None else m["default_lb"]
         for max_lb, lo, hi in m["bands"]:
@@ -62,8 +87,8 @@ def af_convert(m, lo, hi):
     if m.get("tempC") is None:
         return None
     c = m["tempC"] - 20
-    f = round(c * 9 / 5 + 32)
-    return dict(tempF=f, tempC=c, lo=round(lo * 0.75), hi=round(hi * 0.75))
+    f = rhu(c * 9 / 5 + 32)
+    return dict(tempF=f, tempC=c, lo=rhu(lo * 0.75), hi=rhu(hi * 0.75))
 
 
 def default_range(item):
@@ -80,6 +105,9 @@ NAV = [("Meal Planner", "/meal-planner/"), ("Safe Temperatures", "/safe-temperat
 
 
 def head(title, desc, path, ld_extra="", noindex=False):
+    if not noindex:
+        assert len(title) <= 60, f"title {len(title)} chars: {title}"
+        assert 140 <= len(desc) <= 160, f"desc {len(desc)} chars for {path}: {desc}"
     url = BASE + path
     ld = ('{"@context":"https://schema.org","@type":"WebSite","name":"CookTimes","url":"' + BASE + '/"}')
     robots = '<meta name="robots" content="noindex, follow">' if noindex else ''
@@ -421,8 +449,8 @@ def planner_page():
   <h2>Common questions</h2>
   {faq_html(PLANNER_FAQS)}
 </section>"""
-    return page("Meal Timeline Planner — Every Dish Ready at Serving Time | CookTimes",
-                "Free meal timeline planner: pick dishes, set a serving time, and get one backwards-planned cooking schedule with per-step timers and honest oven-temperature conflict warnings.",
+    return page("Meal Timeline Planner | CookTimes",
+                "Free meal timeline planner: pick dishes, set a serving time, and get one backwards-planned schedule with per-step timers and oven-conflict warnings.",
                 "/meal-planner/", body, faq_ld(PLANNER_FAQS) + app_ld("Meal Timeline Planner", "/meal-planner/"))
 
 
@@ -455,16 +483,19 @@ def item_page(item):
     time_big = fmt_min(lo) if lo == hi else f"{fmt_min(lo)} – {fmt_min(hi)}"
     # answer cells
     cells = [("Time", time_big, m0["name"])]
-    shown_internal = False
     if m0.get("tempF"):
         cells.append(("Cook at", f'{m0["tempF"]}°F', f'{m0["tempC"]}°C — {m0["name"].split("—")[0].strip()}'))
     if item.get("doneness") and m0["kind"] == "doneness":
         d = item["doneness"][1] if len(item["doneness"]) > 1 else item["doneness"][0]
         if d[1]:
-            cells.append(("Target", f"{d[1]}°F", f"{d[2]}°C — {esc(d[0])}"))
-            shown_internal = True
-    if item.get("safe") and not shown_internal:
-        cells.append(("Safe minimum (USDA)", f'{item["safe"][0]}°F', f'{item["safe"][1]}°C internal — thermometer in the thickest part'))
+            below = item.get("safe") and d[1] < item["safe"][0]
+            cells.append(("Chef target" if below else "Target", f"{d[1]}°F",
+                          f"{d[2]}°C — {esc(d[0])}" + (" — below the USDA safe minimum" if below else "")))
+    if item.get("safe"):
+        egg_dish = item["slug"] in ("boiled-eggs", "scrambled-eggs")
+        cells.append(("Egg dishes (USDA)" if egg_dish else "Safe minimum (USDA)",
+                      f'{item["safe"][0]}°F',
+                      f'{item["safe"][1]}°C internal — thermometer in the thickest part'))
     cells_html = "".join(
         f'<div class="answer-cell"><span class="answer-label">{l}</span>'
         f'<span class="answer-big">{v}</span><span class="answer-sub">{s}</span></div>'
@@ -579,10 +610,25 @@ def item_page(item):
         f'<a class="card" href="/{s["slug"]}/">{CARD_TILE}<span class="card-title">{esc(s["name"])}</span>'
         f'<span class="card-ex">{esc(s["blurb"])}</span><span class="card-go">Time &amp; temperature →</span></a>'
         for s in sibs)
-    title = f'How Long to Cook {item["name"]} — Time, Temperature & Timer | CookTimes'
-    safe_txt = f' USDA safe minimum {item["safe"][0]}°F ({item["safe"][1]}°C).' if item.get("safe") else ""
-    desc = (f'{item["name"]}: {time_big} — exact cooking times and temperatures for every method,'
-            f'{safe_txt} With a weight calculator and a preset kitchen timer.')
+    short = item["name"].split("(")[0].strip()
+    title = f"How Long to Cook {short} | CookTimes"
+    if item["slug"] == "ham":
+        safe_phrase = "reheat USDA-packaged ham to 140°F (60°C)"
+    elif item["slug"] == "sausages":
+        safe_phrase = "fresh pork sausages to USDA 160°F (71°C)"
+    elif item["slug"] in ("boiled-eggs", "scrambled-eggs"):
+        safe_phrase = f'USDA egg-dish minimum {item["safe"][0]}°F ({item["safe"][1]}°C)'
+    elif item.get("safe"):
+        safe_phrase = f'USDA safe minimum {item["safe"][0]}°F ({item["safe"][1]}°C)'
+    else:
+        safe_phrase = ""
+    desc = fit_desc([
+        f"{short}: {time_big}. {safe_phrase[0].upper() + safe_phrase[1:]}. Exact times and temperatures for every method, plus a calculator and preset timer." if safe_phrase else "",
+        f"How long to cook {short.lower()}: {time_big}. {safe_phrase[0].upper() + safe_phrase[1:]}, every method timed, with a free calculator and preset kitchen timer." if safe_phrase else "",
+        f"{short} cooking time {time_big} — {safe_phrase}. All methods, exact temperatures, calculator and preset timer, answer first." if safe_phrase else "",
+        f"How long to cook {short.lower()}: {time_big}. Exact cooking times and temperatures for every method, plus a calculator, preset timer and tips that matter.",
+        f"{short}: {time_big}. Exact cooking times and temperatures for every method, with a weight calculator, preset kitchen timer and honest doneness notes.",
+    ])
     body = f"""
 <section class="hero">
   <p class="kicker">{esc(CAT_NAME[item["cat"]])} · checked {CHECKED}</p>
@@ -655,8 +701,11 @@ def category_page(cat_key):
 </section>
 <section><div class="cards">{cards}</div></section>
 {safe_tbl}"""
-    return page(f"{name} Cooking Times & Temperatures | CookTimes",
-                f"How long to cook every {name.lower()} staple: exact times, oven temperatures and USDA safe minimums, each with a calculator and a preset timer.",
+    return page(f"{name} Times & Temperatures | CookTimes",
+                fit_desc([
+                    f"How long to cook {name.lower()}: exact times, oven temperatures and USDA safe minimums for {len(items)} foods, each with a calculator and preset timer.",
+                    f"{name} cooking times and temperatures for {len(items)} foods: exact times, USDA safe minimums, a calculator and a preset timer on every page, answer first.",
+                ]),
                 f"/{cat_key}/", body)
 
 
@@ -666,7 +715,7 @@ USDA_CHART = [
     ("Ground beef, veal & lamb", "160°F", "71°C", "No rest required"),
     ("Beef, veal & lamb — steaks, roasts & chops", "145°F", "63°C", "Rest 3 minutes"),
     ("Pork — chops, roasts, tenderloin & fresh ham", "145°F", "63°C", "Rest 3 minutes"),
-    ("Ground pork & fresh sausages", "160°F", "71°C", "No rest required"),
+    ("Ground pork & fresh pork sausages", "160°F", "71°C", "Fresh poultry sausages: 165°F (74°C)"),
     ("Ham, precooked — reheating (USDA-inspected packaged)", "140°F", "60°C", "Other sources: reheat to 165°F"),
     ("Eggs", "Until yolk & white are firm", "—", "Egg dishes: 160°F (71°C)"),
     ("Fish & shellfish", "145°F", "63°C", "Or flesh opaque & flakes easily; shrimp until pearly & opaque"),
@@ -679,7 +728,7 @@ SAFE_FAQS = [
     ("What temperature should ground beef be cooked to?",
      "160°F (71°C), with no exceptions and no rest needed. Ground beef is never safe at medium-rare temperatures — the surface bacteria have been mixed through the meat."),
     ("Is pork safe at 145°F?",
-     "Yes. Since 2011 the USDA safe minimum for pork chops, roasts and tenderloin is 145°F (63°C) with a 3-minute rest. A blush of pink at that temperature is expected. Ground pork and fresh sausages are different: 160°F (71°C)."),
+     "Yes. Since 2011 the USDA safe minimum for pork chops, roasts and tenderloin is 145°F (63°C) with a 3-minute rest. A blush of pink at that temperature is expected. Ground pork and fresh pork sausages are different: 160°F (71°C) — and fresh chicken or turkey sausages must reach 165°F (74°C)."),
     ("What does the UK Food Standards Agency say?",
      "The FSA standard is to cook food until it reaches 75°C at the core (or 70°C held for 2 minutes). Where the USDA and FSA figures differ slightly — 74°C vs 75°C for poultry — cooking to the higher figure satisfies both."),
     ("Where do I put the thermometer?",
@@ -717,7 +766,7 @@ def safe_temps_page():
     <div class="step"><strong>Thickest part</strong>Push the probe into the centre of the thickest muscle — not near the surface, not in a pocket of fat.</div>
     <div class="step"><strong>Mind the bone</strong>Bone conducts heat and reads several degrees high. If you touch bone, pull back a few millimetres.</div>
     <div class="step"><strong>Check more than one spot</strong>On a whole bird: innermost thigh, thickest breast, and the centre of any stuffing. All three must pass.</div>
-    <div class="step"><strong>Wait for the rest</strong>Temperatures are read off the heat after the stated rest — carryover cooking adds 5–10°F to large roasts while they sit.</div>
+    <div class="step"><strong>Read it before it leaves the heat</strong>Check the temperature in the thickest part before removing food from the heat, then give whole-muscle beef, pork and lamb their 3-minute rest. Carryover adds a few degrees to large roasts as they sit — it is a bonus, never a substitute for reaching the minimum.</div>
   </div>
 </section>
 <section>
@@ -725,7 +774,7 @@ def safe_temps_page():
   <h2>Common questions</h2>
   {faq_html(SAFE_FAQS)}
 </section>"""
-    return page("Safe Cooking Temperatures Chart — USDA Minimums for Every Food | CookTimes",
+    return page("Safe Cooking Temperatures Chart (USDA) | CookTimes",
                 "The complete USDA safe minimum internal temperature chart: chicken 165°F, ground beef 160°F, pork 145°F, fish 145°F — plus the UK FSA 75°C standard.",
                 "/safe-temperatures/", body, faq_ld(SAFE_FAQS))
 
@@ -775,9 +824,9 @@ def af_converter_page():
     std = [250, 300, 325, 350, 375, 400, 425, 450]
     rows = ""
     for f in std:
-        c = f2c(f)
+        c = oven_c(f)
         afc = c - 20
-        aff = round(afc * 9 / 5 + 32)
+        aff = rhu(afc * 9 / 5 + 32)
         rows += f"<tr><th>{f}°F ({c}°C)</th><td><strong>{aff}°F ({afc}°C)</strong></td><td>30 min → {fmt_min(30 * 0.75)}</td><td>60 min → {fmt_min(60 * 0.75)}</td></tr>"
     body = f"""
 <section class="hero">
@@ -802,8 +851,8 @@ def af_converter_page():
   <table class="data"><thead><tr><th>Oven</th><th>Air fryer</th><th>Time example</th><th>Time example</th></tr></thead>
   <tbody>{rows}</tbody></table>
 </section>"""
-    return page("Air Fryer Converter — Oven Temperature & Time to Air Fryer | CookTimes",
-                "Convert any oven recipe to air fryer settings: 20°C lower, about 25% less time. Free instant converter plus the standard conversion chart.",
+    return page("Air Fryer Converter — Oven to Air Fryer | CookTimes",
+                "Convert any oven recipe to air fryer settings: 20°C lower and about 25% less time. Free instant converter plus the standard conversion chart.",
                 "/air-fryer-converter/", body, app_ld("Air Fryer Converter", "/air-fryer-converter/"))
 
 
@@ -909,8 +958,8 @@ def home_page():
   <h2>Questions, answered honestly</h2>
   {faq_html(HOME_FAQS)}
 </section>"""
-    return page("CookTimes — Cooking Times & Temperatures, Answered Instantly",
-                f"How long to cook it and at what temperature: {N_ITEMS} foods with exact times, USDA safe temperatures, a weight calculator and a preset timer on every page. No life story first.",
+    return page("CookTimes — Cooking Times & Temperatures",
+                f"How long to cook it, and at what temperature: {N_ITEMS} foods with exact times, USDA safe temperatures, a calculator and a preset timer on every page.",
                 "/", body, faq_ld(HOME_FAQS) + app_ld("CookTimes", "/"))
 
 
@@ -930,7 +979,7 @@ keeps the detail underneath for anyone who wants it.</p>
 <li><strong>Air fryer conversions</strong> — the widely used rule of thumb (20°C lower, about 25% less time than the oven method), always labelled as a rule of thumb, never as tested data.</li>
 </ul>
 <h2>How we handle chef temperatures</h2>
-<p>Restaurants serve steak at 130°F and salmon at 125°F, and cooks search for those numbers. We show
+<p>Restaurants serve steak at 130°F and salmon at 120°F, and cooks search for those numbers. We show
 them — clearly labelled "chef preference" — next to the official USDA minimum, and only the official
 figure is ever called "safe". You get the whole truth and can choose like an adult.</p>
 <h2>What this site does not do</h2>
@@ -943,8 +992,8 @@ temperatures), because a cook who is cooking it deserves the correct safe number
 and the thermometer disagree, believe the thermometer.</p>
 <p class="small">Facts checked {CHECKED}.</p>
 </section>"""
-    return page("About CookTimes — Sources: USDA, FoodSafety.gov & FSA",
-                "CookTimes' sources: USDA / FoodSafety.gov safe minimum temperatures, USDA roasting charts, and the UK FSA 75°C standard — and how chef temperatures are labelled.",
+    return page("About CookTimes — Sources & Standards",
+                "CookTimes sources: USDA and FoodSafety.gov safe minimum temperatures, USDA roasting charts, the UK FSA 75°C standard, and how chef temperatures are labelled.",
                 "/about/", body)
 
 
@@ -956,10 +1005,10 @@ def privacy_page():
 entirely in your browser. Nothing you type (a weight, a temperature, a time) is sent to a server,
 logged, or shared. Meal plans you save are stored only in your own browser (localStorage) on this
 device, and you can delete them there at any time. There is no account and we ask for no personal
-details. This site shows ads served by Adsterra; ad partners may use cookies to show and measure ads.</p>
+details. This site may show ads served by Adsterra; when ads are shown, ad partners may use cookies to show and measure them.</p>
 </section>"""
     return page("Privacy — CookTimes",
-                "CookTimes' calculators and timers run in your browser. Nothing you type is sent anywhere, and there is no account.",
+                "CookTimes calculators, converters, timers and the meal planner run in your browser. Nothing you type is sent anywhere, and there is no account to make.",
                 "/privacy/", body)
 
 
