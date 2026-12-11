@@ -80,8 +80,8 @@ Thickness emphasis and frozen-food guidance are already covered in tips.
   most descriptions outside 140–160. All 53 pages now title ≤60 and
   description 140–160, enforced by a build-time assert in `head()` so it
   cannot regress. Category grammar fixed ("every vegetables staple").
-  Schema, canonicals, internal links, sitemap exact; IndexNow key present
-  (submitted after deploy).
+  Schema, canonicals, internal links, sitemap exact; IndexNow key file live and correct, but api.indexnow.org returned
+  **403 Forbidden** on both submission attempts 11 Dec — retry owed.
 - **Ads**: settled slot pattern unchanged (page-top 728×90 ×53,
   after-answer 300×250 ×39 food pages, planner-results ×2, page-bottom
   300×250+Native ×53; labelled Smartlink slot ready). **No keys exist**:
