@@ -68,4 +68,6 @@ labelled as such. Thickness/weight already handled by the calculator.
   metas already in every head); GA4 property + gtag.
 - Adsterra registration + keys → wire ads.js slots (empty until then).
 - Rendered-device visual pass; WebMint hub card (CHAIN_OWED.md).
-- IndexNow: see commit log / report — key file live at site root.
+- IndexNow: submitted 11 Dec, **HTTP 200, 53 URLs**. The morning pass's 403
+  was the submit script's missing User-Agent (Cloudflare blocked the fetch
+  of our own sitemap); tools/submit_indexnow.py now sends one.
