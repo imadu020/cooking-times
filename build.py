@@ -109,7 +109,10 @@ def head(title, desc, path, ld_extra="", noindex=False):
         assert len(title) <= 60, f"title {len(title)} chars: {title}"
         assert 140 <= len(desc) <= 160, f"desc {len(desc)} chars for {path}: {desc}"
     url = BASE + path
-    ld = ('{"@context":"https://schema.org","@type":"WebSite","name":"CookTimes","url":"' + BASE + '/"}')
+    ld = json.dumps({"@context": "https://schema.org", "@type": "WebSite", "name": "CookTimes",
+                     "url": BASE + "/", "inLanguage": "en",
+                     "description": "Cooking times and USDA safe temperatures for everyday foods, "
+                                    "with a calculator and preset timer on every page."})
     robots = '<meta name="robots" content="noindex, follow">' if noindex else ''
     canon = '' if noindex else f'<link rel="canonical" href="{url}">'
     # GA property is created in the launch chain; the gtag block is added then (fleet pattern).
@@ -118,20 +121,27 @@ def head(title, desc, path, ld_extra="", noindex=False):
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0277BD">
 <title>{title}</title>
 <meta name="description" content="{desc}">
 {robots}{canon}
 <meta name="google-site-verification" content="4cG-Xgdo_r61ClE7yeh8MrbAPYSqcxFUXi9z2Y-alfo">
 <meta name="msvalidate.01" content="1E87C6B7FD19545AFC1FB12AB9DDC39A">
 <meta property="og:type" content="website">
+<meta property="og:locale" content="en_US">
 <meta property="og:site_name" content="CookTimes">
 <meta property="og:title" content="{title}">
 <meta property="og:description" content="{desc}">
 <meta property="og:url" content="{url}">
 <meta property="og:image" content="{BASE}/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="CookTimes — cooking times and temperatures, answered in seconds">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="{title}">
 <meta name="twitter:description" content="{desc}">
+<meta name="twitter:image" content="{BASE}/assets/og.png">
+<meta name="twitter:image:alt" content="CookTimes — cooking times and temperatures, answered in seconds">
 <link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="icon" href="/assets/img/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/favicon-48.png" sizes="48x48" type="image/png">
@@ -269,6 +279,7 @@ def foot():
   <div class="site-foot-in">
   <p><strong>CookTimes</strong> — how long to cook it, what temperature, and a timer that starts preset. Temperatures checked against USDA / FoodSafety.gov guidance {CHECKED}.</p>
   <p class="foot-note">{DISCLAIMER}</p>
+  <p class="small"><a href="/poultry/">Poultry</a> · <a href="/beef/">Beef</a> · <a href="/lamb/">Lamb</a> · <a href="/seafood/">Seafood</a> · <a href="/eggs-grains/">Eggs, Grains &amp; Pasta</a> · <a href="/vegetables/">Vegetables</a> · <a href="/safe-temperatures/">Safe Temperatures</a> · <a href="/air-fryer-times/">Air Fryer Times</a> · <a href="/air-fryer-converter/">Air Fryer Converter</a> · <a href="/meal-planner/">Meal Planner</a></p>
   <p class="small"><a href="/about/">About & sources</a> · <a href="/privacy/">Privacy</a> · <a href="/#all-our-websites">All our websites</a></p>
   </div>
 </footer>
@@ -279,18 +290,19 @@ def foot():
 """
 
 
-def breadcrumb_ld(title, path):
+def breadcrumb_ld(title, path, crumb=None):
     label = title.split(" — ")[0].split(" | ")[0]
-    data = {"@context": "https://schema.org", "@type": "BreadcrumbList",
-            "itemListElement": [
-                {"@type": "ListItem", "position": 1, "name": "CookTimes", "item": BASE + "/"},
-                {"@type": "ListItem", "position": 2, "name": label, "item": BASE + path}]}
+    elems = [{"@type": "ListItem", "position": 1, "name": "CookTimes", "item": BASE + "/"}]
+    if crumb:
+        elems.append({"@type": "ListItem", "position": 2, "name": crumb[0], "item": BASE + crumb[1]})
+    elems.append({"@type": "ListItem", "position": len(elems) + 1, "name": label, "item": BASE + path})
+    data = {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": elems}
     return '<script type="application/ld+json">' + json.dumps(data) + '</script>'
 
 
-def page(title, desc, path, body, ld_extra=""):
+def page(title, desc, path, body, ld_extra="", crumb=None):
     if path != "/":
-        ld_extra = ld_extra + breadcrumb_ld(title, path)
+        ld_extra = ld_extra + breadcrumb_ld(title, path, crumb)
     return head(title, desc, path, ld_extra) + body + (directory() if path == "/" else "") + foot()
 
 
@@ -312,6 +324,38 @@ def app_ld(name, path):
             "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}
     return '<script type="application/ld+json">' + json.dumps(data) + '</script>'
 
+
+def howto_ld(item, time_big, hi):
+    """Truthful HowTo: steps are the page's own answer cells / safety box / rest
+    note, restated. No Recipe schema — these pages have no ingredients list."""
+    m0 = item["methods"][0]
+    short = item["name"].split("(")[0].strip()
+    basis = f' ({m0["basis"]})' if m0.get("basis") else ""
+    steps = [f'Cook the {short.lower()} — {m0["name"]} — for {time_big}{basis}. '
+             "Times are a guide for the size stated."]
+    # Step 2 is the page's own qualified safety note verbatim — it carries the
+    # qualifiers a bare number would lose (egg dishes 160°F, USDA-packaged ham
+    # 140°F vs other ham 165°F, fresh poultry sausages 165°F).
+    steps.append(item["safe_note"])
+    steps.append(item["rest"].rstrip(".") + ".")
+    h, m = divmod(int(hi), 60)
+    total = "PT" + (f"{h}H" if h else "") + (f"{m}M" if m or not h else "")
+    data = {"@context": "https://schema.org", "@type": "HowTo",
+            "name": f"How to cook {short.lower()}", "totalTime": total,
+            "step": [{"@type": "HowToStep", "position": i + 1, "text": t}
+                     for i, t in enumerate(steps)]}
+    if item.get("safe"):
+        data["tool"] = [{"@type": "HowToTool", "name": "Food thermometer"}]
+    return '<script type="application/ld+json">' + json.dumps(data) + '</script>'
+
+
+def itemlist_ld(name, entries):
+    data = {"@context": "https://schema.org", "@type": "ItemList", "name": name,
+            "numberOfItems": len(entries),
+            "itemListElement": [{"@type": "ListItem", "position": i + 1,
+                                 "name": n, "url": BASE + u}
+                                for i, (n, u) in enumerate(entries)]}
+    return '<script type="application/ld+json">' + json.dumps(data) + '</script>'
 
 def esc(s):
     return s.replace("&", "&amp;").replace("<", "&lt;")
@@ -611,7 +655,12 @@ def item_page(item):
         f'<span class="card-ex">{esc(s["blurb"])}</span><span class="card-go">Time &amp; temperature →</span></a>'
         for s in sibs)
     short = item["name"].split("(")[0].strip()
-    title = f"How Long to Cook {short} | CookTimes"
+    # Query-led title: searchers ask "how long to cook X at 425" — add the
+    # primary oven temperature when the first method IS that oven setting
+    # (not a sear-then-roast or doneness method, where it would mislead).
+    _oven = m0.get("tempF") and ("oven" in m0["name"].lower())
+    _cand = f'How Long to Cook {short} at {m0["tempF"]}°F | CookTimes' if _oven else ""
+    title = _cand if _cand and len(_cand) <= 60 else f"How Long to Cook {short} | CookTimes"
     if item["slug"] == "ham":
         safe_phrase = "reheat USDA-packaged ham to 140°F (60°C)"
     elif item["slug"] == "sausages":
@@ -631,7 +680,7 @@ def item_page(item):
     ])
     body = f"""
 <section class="hero">
-  <p class="kicker">{esc(CAT_NAME[item["cat"]])} · checked {CHECKED}</p>
+  <p class="kicker"><a href="/{item["cat"]}/">{esc(CAT_NAME[item["cat"]])}</a> · checked {CHECKED}</p>
   <h1>How long to cook <span>{esc(item["name"].lower())}</span></h1>
   <p class="lede">{esc(item["blurb"])}</p>
   <div class="answer-grid">{cells_html}</div>
@@ -659,7 +708,10 @@ def item_page(item):
   <div class="cards">{rel}</div>
 </section>
 <script type="application/json" id="item-data">{item_json(item)}</script>"""
-    return page(title, desc, path, body, faq_ld(item["faqs"]) + app_ld(f'{item["name"]} cooking timer & calculator', path))
+    return page(title, desc, path, body,
+                faq_ld(item["faqs"]) + howto_ld(item, time_big, hi)
+                + app_ld(f'{item["name"]} cooking timer & calculator', path),
+                crumb=(CAT_NAME[item["cat"]], f'/{item["cat"]}/'))
 
 
 def item_card(it):
@@ -706,7 +758,9 @@ def category_page(cat_key):
                     f"How long to cook {name.lower()}: exact times, oven temperatures and USDA safe minimums for {len(items)} foods, each with a calculator and preset timer.",
                     f"{name} cooking times and temperatures for {len(items)} foods: exact times, USDA safe minimums, a calculator and a preset timer on every page, answer first.",
                 ]),
-                f"/{cat_key}/", body)
+                f"/{cat_key}/", body,
+                itemlist_ld(f"{name} cooking times",
+                            [(it["name"], f'/{it["slug"]}/') for it in items]))
 
 
 # ------------------------------------------------------------ safe temperatures
@@ -817,7 +871,10 @@ def af_times_page():
 </section>"""
     return page("Air Fryer Times & Temperatures Chart | CookTimes",
                 "Air fryer cooking times and temperatures for chicken, salmon, vegetables and more — tested methods plus rule-of-thumb conversions (20°C lower, 25% less time).",
-                "/air-fryer-times/", body)
+                "/air-fryer-times/", body,
+                itemlist_ld("Air fryer times & temperatures",
+                            list({it["slug"]: (it["name"], f'/{it["slug"]}/')
+                                  for it, *_ in af_rows()}.values())))
 
 
 def af_converter_page():
@@ -1057,7 +1114,7 @@ def build():
             f.write(html)
     urls = [BASE + ("/" if rel == "index.html" else "/" + rel.replace("index.html", "")) for rel in PAGES if rel != "404.html"]
     sm = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
-    sm += [f"<url><loc>{u}</loc></url>" for u in sorted(urls)]
+    sm += [f"<url><loc>{u}</loc><lastmod>2026-12-11</lastmod></url>" for u in sorted(urls)]
     sm.append("</urlset>")
     with open(os.path.join(ROOT, "sitemap.xml"), "w", encoding="utf-8") as f:
         f.write("\n".join(sm) + "\n")
