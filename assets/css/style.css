@@ -250,3 +250,15 @@ input[type=range]{width:100%;accent-color:var(--brand)}
 
 /* 16 Dec 2026 ads audit: leader hidden+unloaded on phones; wide creatives contained */
 @media (max-width:760px){.ad-slot.leader-slot{display:none}}
+
+/* Design rebuild 16 Dec batch6 — oven dial: temperature ticks down the hero
+   edge, answers set like a timer readout. Kitchen blue stays hard. */
+.hero-band{background-image:repeating-linear-gradient(180deg,rgba(255,255,255,.35) 0 2px,transparent 2px 26px),radial-gradient(680px 320px at 88% -10%,rgba(255,143,0,.28),transparent 62%),linear-gradient(155deg,#01579B,var(--brand-deep) 66%);background-size:26px 100%,100% 100%,100% 100%;background-position:right top,top left,top left;background-repeat:no-repeat}
+.eyebrow,.kicker{letter-spacing:.03em;text-transform:none;font-weight:700}
+.answer-big,.card-time{font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.hero-panel{border-top:6px solid #FF8F00}
+.card{transition:transform .18s ease,box-shadow .18s ease}
+.card:hover{transform:translateY(-3px);box-shadow:0 16px 30px -18px rgba(1,69,110,.45)}
+:focus-visible{outline:3px solid #FF8F00;outline-offset:2px}
+::selection{background:#FF8F00;color:#1A0D00}
+@media (prefers-reduced-motion:reduce){.card{transition:none}.card:hover{transform:none}}
