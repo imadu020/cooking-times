@@ -129,24 +129,25 @@ def head(title, desc, path, ld_extra="", noindex=False):
 <meta name="msvalidate.01" content="1E87C6B7FD19545AFC1FB12AB9DDC39A">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="en_US">
-<meta property="og:site_name" content="CookTimes">
+<meta property="og:site_name" content="Cooking Times">
 <meta property="og:title" content="{title}">
 <meta property="og:description" content="{desc}">
 <meta property="og:url" content="{url}">
-<meta property="og:image" content="{BASE}/assets/og.png">
+<meta property="og:image" content="{BASE}/og-image.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="CookTimes — cooking times and temperatures, answered in seconds">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="{title}">
 <meta name="twitter:description" content="{desc}">
-<meta name="twitter:image" content="{BASE}/assets/og.png">
+<meta name="twitter:image" content="{BASE}/og-image.png">
 <meta name="twitter:image:alt" content="CookTimes — cooking times and temperatures, answered in seconds">
 <link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="icon" href="/assets/img/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/favicon-48.png" sizes="48x48" type="image/png">
 <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="icon" href="/favicon-16.png" sizes="16x16" type="image/png">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/site.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -278,7 +279,7 @@ def foot():
   <div class="site-foot-in">
   <p><strong>CookTimes</strong> — how long to cook it, what temperature, and a timer that starts preset. Temperatures checked against USDA / FoodSafety.gov guidance {CHECKED}.</p>
   <p class="foot-note">{DISCLAIMER}</p>
-  <p class="small"><a href="/poultry/">Poultry</a> · <a href="/beef/">Beef</a> · <a href="/lamb/">Lamb</a> · <a href="/seafood/">Seafood</a> · <a href="/eggs-grains/">Eggs, Grains &amp; Pasta</a> · <a href="/vegetables/">Vegetables</a> · <a href="/safe-temperatures/">Safe Temperatures</a> · <a href="/air-fryer-times/">Air Fryer Times</a> · <a href="/air-fryer-converter/">Air Fryer Converter</a> · <a href="/meal-planner/">Meal Planner</a></p>
+  <p class="small"><a href="/poultry/">Poultry</a> · <a href="/beef/">Beef</a> · <a href="/lamb/">Lamb</a> · <a href="/seafood/">Seafood</a> · <a href="/eggs-grains/">Eggs, Grains &amp; Pasta</a> · <a href="/vegetables/">Vegetables</a> · <a href="/safe-temperatures/">Safe Temperatures</a> · <a href="/air-fryer-times/">Air Fryer Times</a> · <a href="/air-fryer-converter/">Air Fryer Converter</a> · <a href="/meal-planner/">Meal Planner</a> · <a href="/frozen-chicken-breast/">Frozen Chicken Breast</a> · <a href="/boiled-potatoes/">Boiled Potatoes</a></p>
   <p class="small"><a href="/about/">About & sources</a> · <a href="/privacy/">Privacy</a> · <a href="/#all-our-websites">All our websites</a></p>
   </div>
 </footer>
@@ -444,7 +445,7 @@ def planner_tool_html():
     for it in ITEMS:
         rm = rest_minutes(it)
         lo, hi = default_range(it)
-        opts = "".join(f'<option value="{i}">{esc(m["name"])}</option>' for i, m in enumerate(it["methods"]))
+        opts = "".join(f'<option value="{i}">{esc(m["name"])}</option>' for i, m in display_methods(it))
         checked = " checked" if it["slug"] in PLANNER_DEFAULTS else ""
         rows += (f'<div class="planner-dish"><label class="planner-pick">'
                  f'<input type="checkbox" data-dish-check="{it["slug"]}"{checked}> '
@@ -524,6 +525,16 @@ def planner_page():
 
 
 # ------------------------------------------------------------ item pages
+def display_methods(item):
+    """(original_index, method) pairs in display order. Chicken breast's
+    400/350°F ladder methods were appended after the original two so shared
+    meal-plan links keep their meaning; show them hottest-first anyway."""
+    pairs = list(enumerate(item["methods"]))
+    if item["slug"] == "chicken-breast":
+        pairs.sort(key=lambda p: -(p[1].get("tempF") or 0))
+    return pairs
+
+
 def item_json(item):
     ms = []
     for m in item["methods"]:
@@ -575,7 +586,7 @@ def item_page(item):
     if len(item["methods"]) > 1:
         tabs = '<div class="method-tabs" role="tablist">' + "".join(
             f'<button type="button" class="tab{" active" if i == 0 else ""}" data-method="{i}">{esc(m["name"])}</button>'
-            for i, m in enumerate(item["methods"])) + "</div>"
+            for i, m in display_methods(item)) + "</div>"
 
     # calculator panel — controls depend on the first method's kind; JS re-renders per method
     calc = f"""<section class="tool" id="calculator">
@@ -620,6 +631,19 @@ def item_page(item):
   calculator above. See the full <a href="/air-fryer-times/">air fryer times chart</a> for everything else.</p>
 </section>"""
 
+    # frozen strip (chicken breast only — the mined from-frozen question)
+    frozen_html = ""
+    if slug == "chicken-breast":
+        frozen_html = """<section class="af-strip">
+  <p class="eyebrow">From frozen</p>
+  <h2>Forgot to thaw it?</h2>
+  <p>Chicken breast can go straight from the freezer to the oven or air fryer — the USDA allows it,
+  with about <strong>50% more time</strong> and the same 165°F (74°C) finish. A typical 6–8 oz frozen
+  breast: <strong>32–40 min at 400°F (200°C)</strong> in the oven, or <strong>20–25 min at 375°F
+  (190°C)</strong> in the air fryer. <a href="/frozen-chicken-breast/">Frozen chicken breast times by size →</a></p>
+</section>
+"""
+
     # safe callout
     safe_html = ""
     if item.get("safe"):
@@ -657,7 +681,7 @@ def item_page(item):
 
     # static method table (SEO / no-JS)
     mrows = ""
-    for m in item["methods"]:
+    for _i, m in display_methods(item):
         if m["kind"] == "doneness":
             mrows += f'<tr><th>{esc(m["name"])}</th><td>—</td><td>See the doneness table</td><td>{esc(m.get("basis") or "")}</td></tr>'
         else:
@@ -714,7 +738,7 @@ def item_page(item):
 <div class="ad-slot" data-slot="after-answer"></div>
 {calc}
 {af_html}
-{safe_html}
+{frozen_html}{safe_html}
 {don_html}
 {methods_table}
 <section class="band-tint">
@@ -770,6 +794,15 @@ def category_page(cat_key):
   <table class="data"><thead><tr><th>Food</th><th>USDA safe minimum</th><th>Applies to</th></tr></thead><tbody>{safe_rows}</tbody></table>
   <p class="small">Full chart: <a href="/safe-temperatures/">every USDA safe temperature</a>.</p>
 </section>"""
+    extra = ""
+    if cat_key == "poultry":
+        extra = ('<section><p class="eyebrow">From frozen</p><h2>Forgot to thaw the chicken breast?</h2>'
+                 '<p>It can go straight from freezer to oven or air fryer — about 50% more time, same 165°F finish. '
+                 '<a href="/frozen-chicken-breast/">Frozen chicken breast times by size →</a></p></section>')
+    elif cat_key == "vegetables":
+        extra = ('<section><p class="eyebrow">Question page</p><h2>How long do you boil potatoes?</h2>'
+                 '<p>Cubed 10–15 minutes, baby 15–20, whole medium 20–30. '
+                 '<a href="/boiled-potatoes/">Boiled potato times by cut →</a></p></section>')
     body = f"""
 <section class="hero">
   <p class="kicker">Category</p>
@@ -777,7 +810,7 @@ def category_page(cat_key):
   <p class="lede">{esc(blurb)} Every page gives the time, the temperature and a preset timer — no 1,500-word life story first.</p>
 </section>
 <section><div class="cards">{cards}</div></section>
-{safe_tbl}"""
+{safe_tbl}{extra}"""
     return page(f"{name} Times & Temperatures | CookTimes",
                 fit_desc([
                     f"How long to cook {name.lower()}: exact times, oven temperatures and USDA safe minimums for {len(items)} foods, each with a calculator and preset timer.",
@@ -892,7 +925,8 @@ def af_times_page():
 <section>
   <table class="data"><thead><tr><th>Food</th><th>Air fryer temp</th><th>Time</th><th>Basis</th><th>Source</th></tr></thead>
   <tbody>{rows}</tbody></table>
-  <p class="small">Need a food that isn't listed? Convert any oven recipe with the <a href="/air-fryer-converter/">air fryer converter</a>.</p>
+  <p class="small">Need a food that isn't listed? Convert any oven recipe with the <a href="/air-fryer-converter/">air fryer converter</a>.
+  Cooking from frozen? <a href="/frozen-chicken-breast/">Frozen chicken breast times by size →</a></p>
 </section>"""
     return page("Air Fryer Times & Temperatures Chart | CookTimes",
                 "Air fryer cooking times and temperatures for chicken, salmon, vegetables and more — tested methods plus rule-of-thumb conversions (20°C lower, 25% less time).",
@@ -938,6 +972,226 @@ def af_converter_page():
                 "/air-fryer-converter/", body, app_ld("Air Fryer Converter", "/air-fryer-converter/"))
 
 
+# ------------------------------------------------------------ question pages
+# Frozen chicken breast (16 Dec 2026 slot; mined question 5) and boiled
+# potatoes (11 Dec question page, integrated into the generator 16 Dec so a
+# rebuild cannot orphan it or drop it from the sitemap). One data dict per
+# page feeds both the printed table and the picker, so they cannot disagree.
+FROZEN_SIZES = [
+    ("small", "Small — 5–6 oz (140–170 g), about ¾ inch thick"),
+    ("typical", "Typical — 6–8 oz (170–225 g), about 1 inch thick"),
+    ("large", "Large — 9–10 oz (255–285 g), about 1¼ inches thick"),
+]
+FROZEN_TIMES = {
+    "oven": {"label": "Oven at 400°F (200°C)", "small": (28, 35), "typical": (32, 40), "large": (40, 50),
+             "note": "Single layer on a lined tray, uncovered. Start checking the temperature at the low end of the range."},
+    "airfryer": {"label": "Air fryer at 375°F (190°C)", "small": (18, 22), "typical": (20, 25), "large": (25, 30),
+                 "note": "Single layer, flip halfway. Season after about 5 minutes, once the surface has thawed enough for oil and spices to stick."},
+}
+
+FROZEN_FAQS = [
+    ("Can you cook chicken breast from frozen?",
+     "Yes. The USDA says poultry can be cooked from frozen — allow about 50% more cooking time than thawed, and cook to 165°F (74°C) in the thickest part either way. Cook individually frozen pieces in a single layer, not a solid frozen lump, and never put frozen chicken in a slow cooker: it heats too slowly."),
+    ("How long does frozen chicken breast take in the oven?",
+     "At 400°F (200°C): about 28–35 minutes for a small 5–6 oz breast, 32–40 minutes for a typical 6–8 oz breast, and 40–50 minutes for a large 9–10 oz breast. These are estimates — start checking with a thermometer at the low end and pull each breast at 165°F (74°C)."),
+    ("How long does frozen chicken breast take in an air fryer?",
+     "At 375°F (190°C), flipped halfway: about 18–22 minutes for a small 5–6 oz breast, 20–25 minutes for a typical 6–8 oz breast, and 25–30 minutes for a large 9–10 oz breast. Air fryers vary more than ovens, so check early; 165°F (74°C) in the thickest part is the finish."),
+    ("Is it better to thaw chicken breast first?",
+     "For seasoning and even cooking, yes — thawed breast browns better and takes marinades. From frozen is the safe weeknight rescue: the outside can dry a little before the centre reaches 165°F, so rest it 5 minutes and slice against the grain."),
+    ("What temperature should frozen chicken breast reach?",
+     "165°F (74°C) in the thickest part — the USDA safe minimum for all poultry, frozen start or not. Colour and clear juices are not reliable; use a thermometer and check every breast, because sizes differ."),
+]
+
+
+def frozen_chicken_page():
+    rows = ""
+    for key, _label in FROZEN_SIZES:
+        o = FROZEN_TIMES["oven"][key]
+        a = FROZEN_TIMES["airfryer"][key]
+        rows += (f"<tr><th>{_label}</th><td><strong>{o[0]}–{o[1]} min</strong></td>"
+                 f"<td><strong>{a[0]}–{a[1]} min</strong></td></tr>")
+    picker_data = {mk: {sk: list(FROZEN_TIMES[mk][sk]) for sk, _ in FROZEN_SIZES}
+                   for mk in FROZEN_TIMES}
+    size_opts = "".join(f'<option value="{k}"{" selected" if k == "typical" else ""}>{v}</option>'
+                        for k, v in FROZEN_SIZES)
+    body = f"""
+<section class="hero">
+  <p class="kicker"><a href="/poultry/">Poultry</a> · checked 16 December 2026</p>
+  <h1>How long to cook <span>frozen chicken breast</span></h1>
+  <p class="lede">Straight from the freezer is safe — the USDA allows it. Allow about <strong>50% more
+  time</strong> than thawed and finish at the same <strong>165°F (74°C)</strong> in the thickest part.
+  A typical 6–8 oz frozen breast takes <strong>32–40 minutes in a 400°F (200°C) oven</strong> or
+  <strong>20–25 minutes in a 375°F (190°C) air fryer</strong>.</p>
+  <div class="answer-grid">
+    <div class="answer-cell"><span class="answer-label">Oven 400°F (200°C)</span><span class="answer-big">32–40 min</span><span class="answer-sub">typical 6–8 oz frozen breast</span></div>
+    <div class="answer-cell"><span class="answer-label">Air fryer 375°F (190°C)</span><span class="answer-big">20–25 min</span><span class="answer-sub">typical 6–8 oz, flip halfway</span></div>
+    <div class="answer-cell"><span class="answer-label">Safe minimum (USDA)</span><span class="answer-big">165°F</span><span class="answer-sub">74°C internal — thermometer in the thickest part</span></div>
+  </div>
+  <p class="small">Times are estimates for the size stated — thickness matters more than weight, and the thermometer is the rule. <a href="/safe-temperatures/">All USDA safe temperatures →</a></p>
+</section>
+<div class="ad-slot" data-slot="after-answer"></div>
+<section class="tool" id="frozen-picker">
+  <p class="eyebrow">Picker</p>
+  <h2>Your breast, your method</h2>
+  <div class="filters">
+    <label class="fld">Method <select data-frozen-method>
+      <option value="oven" selected>Oven at 400°F (200°C)</option>
+      <option value="airfryer">Air fryer at 375°F (190°C)</option>
+    </select></label>
+    <label class="fld">Breast size <select data-frozen-size>{size_opts}</select></label>
+  </div>
+  <p class="calc-out" data-frozen-out role="status">Oven at 400°F (200°C): <strong>32–40 minutes</strong> for a typical 6–8 oz frozen breast. Start checking at 32 minutes; done at 165°F (74°C) in the thickest part, then rest 5 minutes.</p>
+  <p class="small">{FROZEN_TIMES["oven"]["note"]} {FROZEN_TIMES["airfryer"]["note"]}</p>
+  <div class="timer-row">
+    <button type="button" class="btn ghost" data-frozen-copy>Copy this answer</button>
+    <button type="button" class="btn ghost" onclick="window.print()">Print the chart</button>
+    <span class="small" data-frozen-status role="status"></span>
+  </div>
+  <p class="small">Free · No sign-up · Runs on your device — nothing you pick is sent anywhere.</p>
+</section>
+<section>
+  <p class="eyebrow">The chart</p>
+  <h2>Frozen chicken breast times by size</h2>
+  <table class="data"><thead><tr><th>Breast size (boneless, skinless, frozen solid)</th><th>Oven 400°F (200°C)</th><th>Air fryer 375°F (190°C)</th></tr></thead>
+  <tbody>{rows}</tbody></table>
+  <p class="small">How these were set: the USDA from-frozen rule (about 50% longer than thawed) applied to this
+  site's thawed chicken breast times, cross-checked against published frozen-breast charts on 16 December 2026.
+  Ovens and air fryers vary — the ranges are a starting point, and 165°F (74°C) is the finish line. Thawed instead?
+  <a href="/chicken-breast/">Chicken breast times at 350–425°F →</a></p>
+</section>
+<section class="safe-box">
+  <p class="eyebrow">Food safety</p>
+  <h2>The rules that make from-frozen safe</h2>
+  <p class="safe-big">165°F <span>(74°C)</span></p>
+  <p><strong>USDA safe minimum — all poultry, frozen start or not.</strong> Cook individually frozen pieces in a
+  single layer with space around them — never a solid lump of breasts frozen together, and never frozen chicken
+  in a slow cooker, which heats too slowly. Check every breast with a thermometer and pull each one as it hits
+  165°F; rest 5 minutes before slicing.</p>
+</section>
+<section class="band-tint">
+  <p class="eyebrow">Honest limits</p>
+  <h2>What from-frozen does worse</h2>
+  <div class="steps">
+    <div class="step"><strong>Seasoning slides off ice</strong>Oil and spices will not stick to a frozen surface. Cook about 5 minutes first, then oil and season — in the air fryer and the oven alike.</div>
+    <div class="step"><strong>The outside dries first</strong>The surface spends longer at cooking temperature while the centre thaws. A 5-minute rest and slicing against the grain win most of the juiciness back.</div>
+    <div class="step"><strong>No marinade, no brine</strong>From-frozen is a rescue, not the best version. With 30 minutes' notice, thaw in cold water and use the <a href="/chicken-breast/">thawed times</a> instead.</div>
+  </div>
+</section>
+<section>
+  <p class="eyebrow">Questions</p>
+  <h2>Common questions</h2>
+  {faq_html(FROZEN_FAQS)}
+</section>
+<section>
+  <p class="eyebrow">Related times</p>
+  <h2>Related cooking times</h2>
+  <div class="cards">
+    <a class="card" href="/chicken-breast/">{CARD_TILE}<span class="card-title">Chicken Breast (Thawed)</span><span class="card-ex">18–22 min at 425°F, plus the full 350–425°F ladder and preset timer.</span><span class="card-go">Time, temperature &amp; timer →</span></a>
+    <a class="card" href="/air-fryer-times/">{CARD_TILE}<span class="card-title">Air Fryer Times</span><span class="card-ex">Every food that air-fries well, with its temperature and time.</span><span class="card-go">The full chart →</span></a>
+    <a class="card" href="/safe-temperatures/">{CARD_TILE}<span class="card-title">Safe Temperatures</span><span class="card-ex">The USDA chart behind every number on this site.</span><span class="card-go">The full chart →</span></a>
+  </div>
+</section>
+<script>
+(function () {{
+  var DATA = {json.dumps(picker_data)};
+  var LABELS = {json.dumps({k: v["label"] for k, v in FROZEN_TIMES.items()})};
+  var SIZES = {json.dumps({k: v.split(" — ")[0].lower() for k, v in FROZEN_SIZES})};
+  var method = document.querySelector("[data-frozen-method]");
+  var size = document.querySelector("[data-frozen-size]");
+  var out = document.querySelector("[data-frozen-out]");
+  var status = document.querySelector("[data-frozen-status]");
+  function render() {{
+    var r = DATA[method.value][size.value];
+    out.innerHTML = LABELS[method.value] + ": <strong>" + r[0] + "–" + r[1] +
+      " minutes</strong> for a " + SIZES[size.value] +
+      " frozen breast. Start checking at " + r[0] +
+      " minutes; done at 165°F (74°C) in the thickest part, then rest 5 minutes.";
+  }}
+  method.addEventListener("change", render);
+  size.addEventListener("change", render);
+  document.querySelector("[data-frozen-copy]").addEventListener("click", function () {{
+    var text = out.textContent.trim() + " (CookTimes frozen chicken breast chart)";
+    if (navigator.clipboard && navigator.clipboard.writeText) {{
+      navigator.clipboard.writeText(text).then(function () {{ status.textContent = "Copied."; }},
+        function () {{ status.textContent = "Copy failed — select the text above instead."; }});
+    }} else {{ status.textContent = "Copy is not available in this browser — select the text above instead."; }}
+  }});
+  render();
+}})();
+</script>"""
+    return page("How Long to Cook Frozen Chicken Breast | CookTimes",
+                "Frozen chicken breast times for oven and air fryer by size: about 32–40 minutes at 400°F or 20–25 minutes at 375°F air fryer, to USDA 165°F. Free picker.",
+                "/frozen-chicken-breast/", body,
+                faq_ld(FROZEN_FAQS) + app_ld("Frozen chicken breast time picker", "/frozen-chicken-breast/"),
+                crumb=("Poultry", "/poultry/"))
+
+
+BOILED_POTATO_FAQS = [
+    ("How long do you boil cubed potatoes?",
+     "10–15 minutes in simmering salted water, until a fork slides in easily."),
+    ("How long do you boil baby potatoes?",
+     "15–20 minutes whole; halve any that are much larger than the rest so they finish together."),
+    ("How long do you boil whole potatoes?",
+     "20–30 minutes for medium potatoes, starting in cold salted water. Large ones can take 30–40 minutes."),
+    ("How do I know boiled potatoes are done?",
+     "A fork or knife tip slides into the centre with slight resistance and no crunch. If it falls apart, it went too far for salad — use it for mash."),
+]
+
+
+def boiled_potatoes_page():
+    body = f"""
+<section class="hero">
+  <p class="kicker"><a href="/vegetables/">Vegetables</a> · checked {CHECKED}</p>
+  <h1>How long do you <span>boil potatoes?</span></h1>
+  <p class="lede">It depends on size and cut. <strong>Cubed potatoes take 10–15 minutes, baby potatoes
+  15–20, and whole medium potatoes 20–30 minutes</strong> in simmering water. The fork test beats the
+  clock: a fork should slide in with slight resistance.</p>
+</section>
+<div class="ad-slot" data-slot="after-answer"></div>
+<section>
+  <p class="eyebrow">The chart</p>
+  <h2>Boiled potato times by cut</h2>
+  <table class="data"><thead><tr><th>Cut</th><th>Time in simmering water</th><th>Notes</th></tr></thead>
+  <tbody>
+    <tr><th>Cubed (2–3 cm)</th><td><strong>10–15 min</strong></td><td>Best for mash and potato salad</td></tr>
+    <tr><th>Baby / new potatoes, whole</th><td><strong>15–20 min</strong></td><td>Keep skins on; halve large ones</td></tr>
+    <tr><th>Whole medium potatoes</th><td><strong>20–30 min</strong></td><td>Start in cold salted water for even cooking</td></tr>
+    <tr><th>Whole large potatoes</th><td><strong>30–40 min</strong></td><td>Consider cubing instead — faster and even</td></tr>
+  </tbody></table>
+</section>
+<section class="band-tint">
+  <p class="eyebrow">Technique</p>
+  <h2>How to boil potatoes well</h2>
+  <div class="steps">
+    <div class="step"><strong>Start whole potatoes cold</strong>Whole potatoes go into cold salted water so outside and centre finish together; cubed potatoes can start in hot water.</div>
+    <div class="step"><strong>Simmer, do not hard-boil</strong>Violent boiling breaks the edges. A gentle simmer keeps cubes intact for salad.</div>
+    <div class="step"><strong>Steam-dry after draining</strong>Drain and let them steam dry for a minute before mashing or dressing — watery potatoes make watery mash.</div>
+    <div class="step"><strong>Check early</strong>Times shift with altitude and potato variety; start checking 3 minutes before the low end of the range.</div>
+  </div>
+  <p>Baking instead? See <a href="/baked-potato/">baked potato times</a>. Eggs for the salad:
+  <a href="/boiled-eggs/">boiled eggs, soft to hard</a>.</p>
+</section>
+<section>
+  <p class="eyebrow">Questions</p>
+  <h2>Questions, answered</h2>
+  {faq_html(BOILED_POTATO_FAQS)}
+</section>
+<section>
+  <p class="eyebrow">Related times</p>
+  <h2>Related cooking times</h2>
+  <div class="cards">
+    <a class="card" href="/baked-potato/">{CARD_TILE}<span class="card-title">Baked Potato</span><span class="card-ex">45–60 minutes at 400°F, and 205–210°F inside is the fluffy guarantee.</span><span class="card-go">Time, temperature &amp; timer →</span></a>
+    <a class="card" href="/boiled-eggs/">{CARD_TILE}<span class="card-title">Boiled Eggs</span><span class="card-ex">Soft 6, jammy 7–8, firm 9–10, hard 11–12 minutes.</span><span class="card-go">Time, temperature &amp; timer →</span></a>
+    <a class="card" href="/chicken-breast/">{CARD_TILE}<span class="card-title">Chicken Breast</span><span class="card-ex">The 350–425°F ladder, calculator and preset timer.</span><span class="card-go">Time, temperature &amp; timer →</span></a>
+    <a class="card" href="/meal-planner/">{CARD_TILE}<span class="card-title">Meal Timeline Planner</span><span class="card-ex">Every dish ready at the same serving time, planned backwards.</span><span class="card-go">Plan the meal →</span></a>
+  </div>
+</section>"""
+    return page("How Long to Boil Potatoes — Cubed, Baby & Whole | CookTimes",
+                "How long to boil potatoes: cubed 10–15 minutes, baby potatoes 15–20, whole medium 20–30 in simmering water — plus the fork test and how to boil them well.",
+                "/boiled-potatoes/", body, faq_ld(BOILED_POTATO_FAQS),
+                crumb=("Vegetables", "/vegetables/"))
+
+
 # ------------------------------------------------------------ home / about / privacy / 404
 HOME_FAQS = [
     ("Why does every site bury the cooking time under a life story?",
@@ -948,6 +1202,18 @@ HOME_FAQS = [
      "For meat, yes — it is the only way to know. Colour, clear juices and 'it feels firm' all fail regularly. A basic digital probe costs less than one ruined roast."),
     ("Does the timer work if I leave the page open in a tab?",
      "Yes — it runs in this tab and beeps when it finishes. Keep the tab open; if your phone sleeps the tab for a long time, any browser timer can drift, so for a 4-hour brisket use the oven's own timer as a backup."),
+]
+
+
+QA10 = [
+    ("How long does frozen chicken breast take?",
+     "A typical 6–8 oz frozen breast: 32–40 minutes in a 400°F (200°C) oven or 20–25 minutes in a 375°F (190°C) air fryer, flipped halfway — done at 165°F (74°C) in the thickest part. The USDA allows cooking poultry from frozen with about 50% more time."),
+    ("How long to bake chicken breast at 350°F, 375°F, 400°F and 425°F?",
+     "For an 8 oz (225 g) boneless, skinless breast: 28–34 minutes at 350°F, 25–30 at 375°F, 21–26 at 400°F and 18–22 at 425°F — every temperature finishes at 165°F (74°C) in the thickest part."),
+    ("How long do you boil potatoes?",
+     "Cubed potatoes 10–15 minutes, baby potatoes 15–20 whole, and whole medium potatoes 20–30 minutes in simmering water. A fork sliding in with slight resistance beats the clock."),
+    ("What temperature is chicken done at?",
+     "165°F (74°C) in the thickest part — the USDA safe minimum for all poultry. Ground beef is 160°F (71°C); pork chops and steak are 145°F (63°C) with a 3-minute rest."),
 ]
 
 POPULAR = ["boiled-eggs", "chicken-breast", "turkey", "whole-chicken", "steak", "salmon", "baked-potato", "pork-chops"]
@@ -969,7 +1235,7 @@ def home_page():
     cb_time = fmt_min(cb_lo) if cb_lo == cb_hi else f"{fmt_min(cb_lo)} – {fmt_min(cb_hi)}"
     cb_tabs = "".join(
         f'<span class="tab{" active" if i == 0 else ""}">{esc(m["name"])}</span>'
-        for i, m in enumerate(cb["methods"]))
+        for i, m in display_methods(cb))
     cb_cells = (
         f'<div class="answer-cell"><span class="answer-label">Time</span>'
         f'<span class="answer-big">{cb_time}</span>'
@@ -1039,10 +1305,21 @@ def home_page():
   <p class="eyebrow">Honest answers</p>
   <h2>Questions, answered honestly</h2>
   {faq_html(HOME_FAQS)}
+</section>
+<section>
+  <p class="eyebrow">Quick answers</p>
+  <h2>Answer in 10 seconds</h2>
+  {faq_html(QA10)}
+  <p class="small">Free · No sign-up · Runs on your device. Full charts:
+  <a href="/frozen-chicken-breast/">frozen chicken breast</a> ·
+  <a href="/chicken-breast/">chicken breast 350–425°F</a> ·
+  <a href="/boiled-potatoes/">boiled potatoes</a> ·
+  <a href="/safe-temperatures/">safe temperatures</a> ·
+  <a href="/meal-planner/">meal timeline planner</a></p>
 </section>"""
     return page("CookTimes — Cooking Times & Temperatures",
                 f"How long to cook it, and at what temperature: {N_ITEMS} foods with exact times, USDA safe temperatures, a calculator and a preset timer on every page.",
-                "/", body, faq_ld(HOME_FAQS) + app_ld("CookTimes", "/"))
+                "/", body, faq_ld(HOME_FAQS + QA10) + app_ld("CookTimes", "/"))
 
 
 def about_page():
@@ -1111,6 +1388,8 @@ PAGES["meal-planner/index.html"] = planner_page()
 PAGES["safe-temperatures/index.html"] = safe_temps_page()
 PAGES["air-fryer-times/index.html"] = af_times_page()
 PAGES["air-fryer-converter/index.html"] = af_converter_page()
+PAGES["frozen-chicken-breast/index.html"] = frozen_chicken_page()
+PAGES["boiled-potatoes/index.html"] = boiled_potatoes_page()
 PAGES["about/index.html"] = about_page()
 PAGES["privacy/index.html"] = privacy_page()
 PAGES["404.html"] = not_found()
@@ -1139,7 +1418,7 @@ def build():
             f.write(html)
     urls = [BASE + ("/" if rel == "index.html" else "/" + rel.replace("index.html", "")) for rel in PAGES if rel != "404.html"]
     sm = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
-    sm += [f"<url><loc>{u}</loc><lastmod>2026-12-11</lastmod></url>" for u in sorted(urls)]
+    sm += [f"<url><loc>{u}</loc><lastmod>2026-12-16</lastmod></url>" for u in sorted(urls)]
     sm.append("</urlset>")
     with open(os.path.join(ROOT, "sitemap.xml"), "w", encoding="utf-8") as f:
         f.write("\n".join(sm) + "\n")
@@ -1147,7 +1426,7 @@ def build():
         f.write(f"User-agent: *\nAllow: /\nSitemap: {BASE}/sitemap.xml\n")
     with open(os.path.join(ROOT, INDEXNOW_KEY + ".txt"), "w", encoding="utf-8") as f:
         f.write(INDEXNOW_KEY + "\n")
-    manifest = {"name": "CookTimes", "short_name": "CookTimes", "start_url": "/",
+    manifest = {"name": "Cooking Times", "short_name": "CookTimes", "start_url": "/",
                 "display": "standalone", "background_color": "#ffffff", "theme_color": "#0277BD",
                 "icons": [{"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"},
                           {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png"}]}

@@ -55,8 +55,13 @@ ITEMS = [
       safe=(165, 74), safe_label="USDA safe minimum — all poultry",
       safe_note="Cook to 165°F (74°C) in the thickest part — USDA. Pull it off the heat right at 165°F; every degree past it dries the meat.",
       rest="Rest 5 minutes before slicing (keeps the juices in)",
+      # 400/350 appended 16 Dec 2026 (temperature ladder) AFTER the original
+      # two methods so shared meal-plan links (method index) keep meaning
+      # the same method; display order is sorted in build.py.
       methods=[dict(name="Oven 425°F", tempF=425, tempC=220, kind="fixed", lo=18, hi=22, basis="per 8 oz (225 g) boneless, skinless breast"),
-               dict(name="Oven 375°F", tempF=375, tempC=190, kind="fixed", lo=25, hi=30, basis="per 8 oz (225 g) boneless, skinless breast")],
+               dict(name="Oven 375°F", tempF=375, tempC=190, kind="fixed", lo=25, hi=30, basis="per 8 oz (225 g) boneless, skinless breast"),
+               dict(name="Oven 400°F", tempF=400, tempC=200, kind="fixed", lo=21, hi=26, basis="per 8 oz (225 g) boneless, skinless breast"),
+               dict(name="Oven 350°F", tempF=350, tempC=175, kind="fixed", lo=28, hi=34, basis="per 8 oz (225 g) boneless, skinless breast")],
       airfryer="auto",
       doneness=None,
       tips=["Pound thick breasts to an even ¾ inch, or butterfly them — even thickness matters more than the exact oven temperature.",
@@ -67,7 +72,11 @@ ITEMS = [
             ("How long to bake chicken breast at 425°F?",
              "18–22 minutes for an 8 oz (225 g) boneless, skinless breast. Thicker breasts (10 oz+) can take 25 minutes — the thermometer, not the clock, decides."),
             ("Why is my chicken breast dry?",
-             "Almost always overcooking. Breasts go from juicy to chalky between 165°F and 175°F — pull them the moment they hit 165°F and rest them.")]),
+             "Almost always overcooking. Breasts go from juicy to chalky between 165°F and 175°F — pull them the moment they hit 165°F and rest them."),
+            ("How long to bake chicken breast at 350°F, 375°F or 400°F?",
+             "For an 8 oz (225 g) boneless, skinless breast: 28–34 minutes at 350°F (175°C), 25–30 at 375°F (190°C), 21–26 at 400°F (200°C) and 18–22 at 425°F (220°C). Start checking a few minutes early — 165°F (74°C) in the thickest part is the finish line at every temperature."),
+            ("Can I cook chicken breast from frozen?",
+             "Yes — the USDA says poultry can be cooked from frozen; allow about 50% more time and still cook to 165°F (74°C) in the thickest part. A typical 6–8 oz frozen breast takes about 32–40 minutes in a 400°F (200°C) oven or 20–25 minutes in a 375°F (190°C) air fryer. Full size-by-size chart: the frozen chicken breast page on this site.")]),
  dict(slug="chicken-thighs", name="Chicken Thighs", cat="poultry",
       aka="how long to bake chicken thighs, chicken thigh temp, bone in thighs oven",
       blurb="The forgiving cut — thighs stay juicy well past the minimum, and the skin crisps beautifully.",
