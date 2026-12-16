@@ -247,3 +247,6 @@ input[type=range]{width:100%;accent-color:var(--brand)}
   table.data{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch}
   .answer-grid{grid-template-columns:1fr}
 }
+
+/* 16 Dec 2026 ads audit: leader hidden+unloaded on phones; wide creatives contained */
+@media (max-width:760px){.ad-slot.leader-slot{display:none}}
