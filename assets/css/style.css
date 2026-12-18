@@ -1,3 +1,4 @@
+@import url("https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&display=swap");
 /* CookTimes — Design Elevation (fleet kit, 7 Dec 2026).
    Identity #0277BD unchanged; the colour is now a field (deep bands,
    color-mix tints, tinted shadows), Inter is loaded, type/spacing/radius
@@ -262,3 +263,8 @@ input[type=range]{width:100%;accent-color:var(--brand)}
 :focus-visible{outline:3px solid #FF8F00;outline-offset:2px}
 ::selection{background:#FF8F00;color:#1A0D00}
 @media (prefers-reduced-motion:reduce){.card{transition:none}.card:hover{transform:none}}
+
+/* rounded18: Nunito ExtraBold headings/logo, sentence-case eyebrows (Imad 18 Dec) */
+h1,h2,h3,.logo,.brand,.site-title,.nav-logo,.hero-title,.card h3{font-family:"Nunito","Source Sans 3",system-ui,-apple-system,"Segoe UI",sans-serif;font-weight:800;letter-spacing:-.01em;line-height:1.12}
+h1 span,h2 span{color:inherit;background:none;-webkit-background-clip:initial;background-clip:initial;-webkit-text-fill-color:currentColor}
+[class*="eyebrow"],[class*="kicker"]{font-family:"Nunito","Source Sans 3",system-ui,sans-serif;font-weight:700;text-transform:none;letter-spacing:.01em;font-style:normal}
